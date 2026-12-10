@@ -27,15 +27,18 @@ public class PanelHeaderViewTest
 			assertTrue(button.isFocusable());
 			JPopupMenu menu = button.getComponentPopupMenu();
 			assertTrue(menu.getPreferredSize().width <= header.getWidth());
+			int last = menu.getComponentCount() - 1;
+			assertTrue("Divider above the report action", menu.getComponent(last - 1) instanceof JPopupMenu.Separator);
+			assertEquals("Report an issue", ((JMenuItem) menu.getComponent(last)).getText());
 			List<String> labels = List.of("Save debug snapshot", "Reset excluded methods",
-				"Report an issue", "GitHub", "Discord");
+				"GitHub", "Discord", "Report an issue");
 			int index = 0;
 			for (Component child : menu.getComponents())
 			{
 				if (child instanceof JPopupMenu.Separator) continue;
 				JMenuItem action = (JMenuItem) child;
 				assertEquals(labels.get(index++), action.getText());
-				if (index <= 3) action.doClick(0);
+				if (index <= 2 || "Report an issue".equals(action.getText())) action.doClick(0);
 			}
 			assertEquals(labels.size(), index);
 			verify(plugin).captureDebugSnapshot();

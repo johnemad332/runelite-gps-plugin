@@ -88,9 +88,10 @@ final class PanelHeaderView extends JPanel {
         menu.add(action("Save debug snapshot", DEBUG.icon, sidebarText("snapshot"), plugin::captureDebugSnapshot));
         menu.add(action("Reset excluded methods", CLEAR.icon, sidebarText("reset"), plugin::clearExclusions));
         menu.addSeparator();
-        menu.add(action("Report an issue", REPORT.icon, sidebarText("report"), plugin::reportIssue));
         menu.add(action("GitHub", GITHUB, "View the GPS project on GitHub", () -> LinkBrowser.browse(GITHUB_REPO_URL)));
         menu.add(action("Discord", DISCORD, "Join the GPS Discord", () -> LinkBrowser.browse(DISCORD_URL)));
+        menu.addSeparator();
+        menu.add(action("Report an issue", REPORT.icon, sidebarText("report"), plugin::reportIssue));
 
         var more = subtleButton(new JButton(MENU.icon), 4);
         more.setRolloverIcon(MENU_HOVER.icon);
