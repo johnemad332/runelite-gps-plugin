@@ -105,6 +105,7 @@ final class PanelHeaderView extends JPanel {
 
     private static JMenuItem action(String text, Icon icon, String tooltip, Runnable run) {
         var item = new JMenuItem(text, icon);
+        item.setFont(getRunescapeFont());
         item.setToolTipText(tooltip);
         item.addActionListener(e -> run.run());
         return item;
