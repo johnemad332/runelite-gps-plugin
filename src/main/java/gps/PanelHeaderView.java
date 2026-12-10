@@ -12,14 +12,9 @@ import static gps.RouteIcons.*;
 import static gps.RouteIcons.Glyph.*;
 
 /**
- * The panel header (panel series P5, out of the panel class): the GPS title with the Report an
- * issue button, the GitHub and Discord marks and the burger of occasional actions; the copy box
- * the issue report fills; the two route buttons; and the
- * bank-contents warning that belongs with the mode it explains. Report, GitHub and Discord stay
- * in the header row by the owner's decision (reverted from the burger on 2026-09-07).
+ * The GPS title, support menu and issue report box sit above the two route buttons and bank warning.
  */
 final class PanelHeaderView extends JPanel {
-    // The header's GitHub mark points at the project home; the Discord mark at the community invite.
     private static final String GITHUB_REPO_URL = "https://github.com/PauloAguiar/runelite-gps-plugin";
     private static final String DISCORD_URL = "https://discord.gg/7VAbrPsUzT";
 
@@ -89,32 +84,28 @@ final class PanelHeaderView extends JPanel {
         title.setForeground(Color.WHITE);
         titleRow.add(title, BorderLayout.WEST);
 
-        var actions = panel(new FlowLayout(FlowLayout.TRAILING, 4, 0), DARK_GRAY_COLOR);
-        // A compact red button shows the routing context in a copy box below the header and opens
-        // GitHub's new-issue page (a bare link: nothing rides in the URL, no clipboard API).
-        var reportButton = new JButton("Report an issue");
-        reportButton.setFont(getRunescapeSmallFont());
-        reportButton.setForeground(PROGRESS_ERROR_COLOR);
-        reportButton.setMargin(new Insets(2, 6, 2, 6));
-        reportButton.setFocusPainted(false);
-        reportButton.setToolTipText(sidebarText("report"));
-        reportButton.addActionListener(e -> plugin.reportIssue());
-        actions.add(reportButton);
-        actions.add(control(new IconActionLabel(GITHUB, GITHUB, "View the project on GitHub", () -> LinkBrowser.browse(GITHUB_REPO_URL))));
-        actions.add(control(new IconActionLabel(DISCORD, DISCORD, "Join the GPS Discord", () -> LinkBrowser.browse(DISCORD_URL))));
-        // Occasional actions (snapshot, reset) tuck into the burger.
-        var actionsMenu = new JPopupMenu();
-        actionsMenu.add(action("Save debug snapshot", DEBUG, "snapshot", plugin::captureDebugSnapshot));
-        actionsMenu.add(action("Reset excluded methods", CLEAR, "reset", plugin::clearExclusions));
-        actions.add(control(new IconActionLabel(MENU.icon, MENU_HOVER.icon, "More actions",
-            anchor -> actionsMenu.show(anchor, 0, anchor.getHeight()))));
-        titleRow.add(actions, BorderLayout.EAST);
+        var menu = new JPopupMenu();
+        menu.add(action("Save debug snapshot", DEBUG.icon, sidebarText("snapshot"), plugin::captureDebugSnapshot));
+        menu.add(action("Reset excluded methods", CLEAR.icon, sidebarText("reset"), plugin::clearExclusions));
+        menu.addSeparator();
+        menu.add(action("Report an issue", REPORT.icon, sidebarText("report"), plugin::reportIssue));
+        menu.add(action("GitHub", GITHUB, "View the GPS project on GitHub", () -> LinkBrowser.browse(GITHUB_REPO_URL)));
+        menu.add(action("Discord", DISCORD, "Join the GPS Discord", () -> LinkBrowser.browse(DISCORD_URL)));
+
+        var more = subtleButton(new JButton(MENU.icon), 4);
+        more.setRolloverIcon(MENU_HOVER.icon);
+        more.setFocusPainted(true);
+        more.setToolTipText("GPS menu");
+        more.getAccessibleContext().setAccessibleName("GPS menu");
+        more.setComponentPopupMenu(menu);
+        more.addActionListener(e -> menu.show(more, more.getWidth() - menu.getPreferredSize().width, more.getHeight()));
+        titleRow.add(more, BorderLayout.EAST);
         return titleRow;
     }
 
-    private static JMenuItem action(String text, Glyph icon, String tip, Runnable run) {
-        var item = new JMenuItem(text, icon.icon);
-        item.setToolTipText(sidebarText(tip));
+    private static JMenuItem action(String text, Icon icon, String tooltip, Runnable run) {
+        var item = new JMenuItem(text, icon);
+        item.setToolTipText(tooltip);
         item.addActionListener(e -> run.run());
         return item;
     }

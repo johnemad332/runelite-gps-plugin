@@ -28,7 +28,7 @@ Built on [Shortest Path](https://github.com/Skretzo/shortest-path): the classic 
 
 ## Feedback & community
 
-Join the **[Discord](https://discord.gg/7VAbrPsUzT)**, or use the **Report an issue** button in the panel header — it opens a GitHub issue pre-filled with your current routes and settings.
+Join the **[Discord](https://discord.gg/7VAbrPsUzT)**, or choose **☰ → Report an issue** in the GPS sidebar. It opens GitHub and shows your route details for you to copy into the issue.
 
 ## Credits
 
