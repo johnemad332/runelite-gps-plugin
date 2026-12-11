@@ -671,31 +671,6 @@ import static gps.transport.TransportType.*;
         return closest;
     }
 
-    /**
-     * Indices of the REAL corners of a dense track: direction measured over a two-point
-     * window on each side, so the integer stair-stepping of a densified straight chord
-     * (E, E, NE, E...) does not count as helm changes. First and last index included.
-     */
-    public static List<Integer> trackCorners(int[] track) {
-        List<Integer> corners = new ArrayList<>();
-        corners.add(0);
-        for (int w = 2; w + 2 < track.length; w++) {
-            double inX = deltaX(track[w - 2], track[w]);
-            double inY = deltaY(track[w - 2], track[w]);
-            double outX = deltaX(track[w], track[w + 2]);
-            double outY = deltaY(track[w], track[w + 2]);
-            double cross = inX * outY - inY * outX;
-            double dot = inX * outX + inY * outY;
-            // > ~18 degrees of direction change across the window = a genuine turn.
-            if (Math.abs(Math.atan2(cross, dot)) > Math.toRadians(18)) {
-                corners.add(w);
-                w += 2;
-            }
-        }
-        corners.add(track.length - 1);
-        return corners;
-    }
-
     private static final double[] DOGLEG_FRACTIONS = {0.8, 0.65, 0.5, 0.35, 0.2};
 
     private static int deltaX(int from, int to) { return unpackWorldX(to) - unpackWorldX(from); }

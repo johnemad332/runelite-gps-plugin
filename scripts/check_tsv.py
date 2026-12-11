@@ -42,7 +42,7 @@ BEARING_FIELDS = {"searchOrder", "stepX", "stepY", "headingX", "headingY"}
 KNOWN_COLUMNS = {
     "zone", *BEARING_FIELDS,
     *BOAT_SLOT_FIELDS,
-    "slot", "personalVarbit", "menuVarbit",
+    "slot", "personalVarbit", "menuVarbit", "runeTypeVarbit", "quantityVarbit",
     "sceneId", "features",  # poh/furniture.tsv
     "alias", "rgb", "file", "enabledKey", "costKey", "radius", "vehicle", "travelOption", "gateQuest",
     "Origin",
@@ -79,7 +79,8 @@ KNOWN_COLUMNS = {
     # item-variations.tsv (Family Item id Gameval name), rune-sources.tsv (Rune Staves Offhands),
     # spell-widgets.tsv (Spell Component Gameval name)
     "Notice", "Title", "Instruction", "Action",
-    "Uses per copy", "ItemID constant",
+    "Uses per copy", "ItemID constant", "Varbit",
+    "Quest", "Type", "Old label", "Old landing", "Current label", "Current landing",
     "Family", "Item id", "Gameval name", "Rune", "Staves", "Offhands", "Spell", "Component",
 }
 
@@ -274,6 +275,7 @@ def validate_plane(value):
 COLUMN_VALIDATORS = {
     **dict.fromkeys(BOAT_SLOT_FIELDS | BEARING_FIELDS | {"sizeX", "sizeY"}, validate_integer),
     "slot": validate_integer, "personalVarbit": validate_integer, "menuVarbit": validate_integer,
+    "runeTypeVarbit": validate_integer, "quantityVarbit": validate_integer,
     "radius": validate_integer,
     "x":                validate_integer,
     "y":                validate_integer,
@@ -291,6 +293,8 @@ COLUMN_VALIDATORS = {
     "portId":           validate_integer,
     "Origin":           validate_coordinate,
     "Destination":      validate_coordinate,
+    "Old landing":      validate_coordinate,
+    "Current landing":  validate_coordinate,
     "Skills":           validate_skills,
     "Items":            validate_items,
     "Varbits":          validate_var_requirements,
@@ -326,6 +330,8 @@ def find_header(lines):
                 return index, [body]
             # A free comment line (no tabs): keep looking for the header.
             continue
+        if line in KNOWN_COLUMNS:
+            return index, [line]
         if "\t" in line and not re.match(r"^\d", line):
             return index, [h.strip() for h in line.split("\t")]
         return None, None

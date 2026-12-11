@@ -1,8 +1,7 @@
 package gps.transport.parser;
 
 import java.util.*;
-
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Parses variable requirement strings into VarRequirement objects.
@@ -18,25 +17,8 @@ import lombok.extern.slf4j.Slf4j;
  * Example: {@code 1234=1;5678>10}
  * </p>
  */
-@Slf4j public class VarRequirementParser implements FieldParser<Set<VarRequirement>> {
+@RequiredArgsConstructor public class VarRequirementParser implements FieldParser<Set<VarRequirement>> {
     private final VarRequirement.VarType varType;
-
-    /**
-     * Creates a parser for the specified variable type.
-     */
-    public VarRequirementParser(VarRequirement.VarType varType) { this.varType = varType; }
-
-    /**
-     * Creates a parser for varbit requirements.
-     */
-    public static VarRequirementParser forVarbits() { return new VarRequirementParser(VarRequirement.VarType.VARBIT); }
-
-    /**
-     * Creates a parser for varplayer requirements.
-     */
-    public static VarRequirementParser forVarPlayers() {
-        return new VarRequirementParser(VarRequirement.VarType.VARPLAYER);
-    }
 
     @Override public Set<VarRequirement> parse(String value) {
         Set<VarRequirement> result = new HashSet<>();
@@ -59,7 +41,6 @@ import lombok.extern.slf4j.Slf4j;
             }
         }
         catch (NumberFormatException e) {
-            log.error("Invalid var requirement: {}", value);
             ParseErrors.record("var", value);
         }
         return result;
@@ -74,7 +55,7 @@ import lombok.extern.slf4j.Slf4j;
                 return new VarRequirement(varType, id, val, checkType);
             }
         }
-        log.error("Invalid var requirement: '{}'", requirement);
+
         ParseErrors.record("var", requirement);
         return null;
     }

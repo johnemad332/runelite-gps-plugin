@@ -44,6 +44,7 @@ import gps.transport.TransportLoader;
 import gps.TypeOverrides;
 import gps.transport.TransportType;
 import gps.transport.requirement.TransportItems;
+import gps.transport.requirement.ItemRequirement;
 
 @SuppressWarnings("SameParameterValue")
 @RunWith(MockitoJUnitRunner.class)
@@ -1869,16 +1870,10 @@ public class PathfinderTest
 		TransportItems expected;
 		if (actual != null)
 		{
-			expected = new TransportItems(
-				new int[][]{
-					ItemVariations.fromName("AIR_RUNE").getIds(),
-					ItemVariations.fromName("FIRE_RUNE").getIds(),
-					ItemVariations.fromName("LAW_RUNE").getIds()},
-				new int[][]{
-					ItemVariations.fromName("STAFF_OF_AIR").getIds(),
-					ItemVariations.fromName("STAFF_OF_FIRE").getIds(), null},
-				new int[][]{null, ItemVariations.fromName("TOME_OF_FIRE").getIds(), null},
-				new int[]{3, 1, 1});
+			expected = new TransportItems(List.of(
+				new ItemRequirement(ItemVariations.fromName("AIR_RUNE").getIds(), ItemVariations.fromName("STAFF_OF_AIR").getIds(), null, 3),
+				new ItemRequirement(ItemVariations.fromName("FIRE_RUNE").getIds(), ItemVariations.fromName("STAFF_OF_FIRE").getIds(), ItemVariations.fromName("TOME_OF_FIRE").getIds(), 1),
+				new ItemRequirement(ItemVariations.fromName("LAW_RUNE").getIds(), null, null, 1)));
 			assertEquals(expected, actual);
 		}
 
@@ -1894,17 +1889,9 @@ public class PathfinderTest
 		}
 		if (actual != null)
 		{
-			expected = new TransportItems(
-				new int[][]{
-					ItemVariations.fromName("FIRE_RUNE").getIds(),
-					ItemVariations.fromName("LAW_RUNE").getIds()},
-				new int[][]{
-					ItemVariations.fromName("STAFF_OF_FIRE").getIds(),
-					null},
-				new int[][]{
-					ItemVariations.fromName("TOME_OF_FIRE").getIds(),
-					null},
-				new int[]{2, 2});
+			expected = new TransportItems(List.of(
+				new ItemRequirement(ItemVariations.fromName("FIRE_RUNE").getIds(), ItemVariations.fromName("STAFF_OF_FIRE").getIds(), ItemVariations.fromName("TOME_OF_FIRE").getIds(), 2),
+				new ItemRequirement(ItemVariations.fromName("LAW_RUNE").getIds(), null, null, 2)));
 			assertEquals(expected, actual);
 		}
 	}
@@ -1927,6 +1914,7 @@ public class PathfinderTest
 		when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
 		when(client.getClientThread()).thenReturn(Thread.currentThread());
 		when(client.getBoostedSkillLevel(any(Skill.class))).thenReturn(skillLevel);
+		when(client.getRealSkillLevel(any(Skill.class))).thenReturn(skillLevel);
 		when(config.useTeleportationItems()).thenReturn(useTeleportationItems);
 		pathfinderConfig.setCheckedCharges(checkedCharges);
 		pathfinderConfig.refresh();
@@ -1950,6 +1938,7 @@ public class PathfinderTest
 		when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
 		when(client.getClientThread()).thenReturn(Thread.currentThread());
 		when(client.getBoostedSkillLevel(any(Skill.class))).thenReturn(skillLevel);
+		when(client.getRealSkillLevel(any(Skill.class))).thenReturn(skillLevel);
 		when(config.useTeleportationItems()).thenReturn(useTeleportationItems);
 		for (Map.Entry<Integer, Integer> entry : varbitValues.entrySet())
 		{
@@ -2285,9 +2274,9 @@ public class PathfinderTest
 				{
 					continue;
 				}
-				int[][] reqs = items.getItems();
-				for (int[] inner : reqs)
+				for (ItemRequirement requirement : items.getRequirements())
 				{
+					int[] inner = requirement.getItemIds();
 					if (inner == null)
 					{
 						continue;

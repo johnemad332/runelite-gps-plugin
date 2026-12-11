@@ -126,8 +126,6 @@ import static net.runelite.api.gameval.VarbitID.*;
                 .itemRequirements(row.getItemRequirements());
             if (type == TELEPORTATION_PORTAL_POH) {
                 String name = row.getDisplayInfo().replace("Portal Nexus: ", "").replace(" Portal", "");
-                // The public spawn varbits cannot distinguish a default Lumbridge spawn from Prifddinas.
-                if (name.equals("Respawn (Prifddinas)") || name.equals("Respawn (Lumbridge)")) continue;
                 String[] gate = guestGates.get(name);
                 if (gate != null) {
                     exit.quests(gate[1]);

@@ -42,6 +42,14 @@ public class TeleportPreferenceMigrationTest
 	}
 
 	@Test
+	public void renamedDesertAmuletKeepsItsSavedPreference()
+	{
+		TeleportMethod old = tab("Desert amulet 3: Teleport", packWorldPoint(3420, 2917, 0));
+		assertEquals(tab("Desert amulet: Nardah", packWorldPoint(3420, 2918, 0)), old.currentSavedIdentity());
+		assertEquals(old.isConsumable(), old.currentSavedIdentity().isConsumable());
+	}
+
+	@Test
 	public void exclusionsMigrateOnlyMatchingTypeNameAndTileAndSurviveReload()
 	{
 		TeleportMethod spell = new TeleportMethod(TELEPORTATION_SPELL, "Watchtower Teleport", TOWER);

@@ -24,6 +24,12 @@ public class TsvParser {
         return rows;
     }
 
+    /** A game slot stores two values in separate varbits, listed in slot order. */
+    public static int[][] slotVarbits(String path) {
+        return resourceRows(path).stream().map(row -> new int[]{Integer.parseInt(row[1]), Integer.parseInt(row[2])})
+            .toArray(int[][]::new);
+    }
+
     /** Plain-header game data tables. Leading comments are allowed and trailing empty cells are significant. */
     public static List<String[]> resourceRows(String path) {
         var rows = new ArrayList<String[]>();

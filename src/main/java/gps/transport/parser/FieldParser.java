@@ -12,8 +12,8 @@ public interface FieldParser<T> {
     ItemRequirementParser ITEMS = new ItemRequirementParser();
     QuestParser QUESTS = new QuestParser();
     WorldPointParser POINT = new WorldPointParser();
-    VarRequirementParser VARBITS = VarRequirementParser.forVarbits();
-    VarRequirementParser VARPLAYERS = VarRequirementParser.forVarPlayers();
+    VarRequirementParser VARBITS = new VarRequirementParser(VarRequirement.VarType.VARBIT);
+    VarRequirementParser VARPLAYERS = new VarRequirementParser(VarRequirement.VarType.VARPLAYER);
 
     /**
      * Parses a string value into the target type.

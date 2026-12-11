@@ -373,13 +373,11 @@ public class TransportLoaderTest
 		TransportItems items = transport.getItemRequirements();
 		Assert.assertNotNull("Item requirements should not be null", items);
 
-		int[][] requiredItems = items.getItems();
-		int[] quantities = items.getQuantities();
+		var requirements = items.getRequirements();
 
-		Assert.assertEquals("Should have one item requirement", 1, requiredItems.length);
-		Assert.assertEquals("Should have one quantity requirement", 1, quantities.length);
-		Assert.assertEquals("Item should be coins (995)", 995, requiredItems[0][0]);
-		Assert.assertEquals("Quantity should be 5", 5, quantities[0]);
+		Assert.assertEquals("Should have one item requirement", 1, requirements.size());
+		Assert.assertEquals("Item should be coins (995)", 995, requirements.get(0).getItemIds()[0]);
+		Assert.assertEquals("Quantity should be 5", 5, requirements.get(0).getQuantity());
 	}
 
 	@Test
@@ -394,25 +392,23 @@ public class TransportLoaderTest
 		Transport transport = getFirstTransport(transports.get(origin));
 
 		TransportItems items = transport.getItemRequirements();
-		int[][] requiredItems = items.getItems();
-		int[] quantities = items.getQuantities();
+		var requirements = items.getRequirements();
 
-		Assert.assertEquals("Should have two item requirements", 2, requiredItems.length);
-		Assert.assertEquals("Should have two quantity requirements", 2, quantities.length);
+		Assert.assertEquals("Should have two item requirements", 2, requirements.size());
 
 		// Find coins and nature runes in the requirements
 		boolean foundCoins = false, foundNatureRunes = false;
-		for (int i = 0; i < requiredItems.length; i++)
+		for (int i = 0; i < requirements.size(); i++)
 		{
-			if (requiredItems[i][0] == 995)
+			if (requirements.get(i).getItemIds()[0] == 995)
 			{
 				foundCoins = true;
-				Assert.assertEquals("Coins quantity should be 5", 5, quantities[i]);
+				Assert.assertEquals("Coins quantity should be 5", 5, requirements.get(i).getQuantity());
 			}
-			else if (requiredItems[i][0] == 561)
+			else if (requirements.get(i).getItemIds()[0] == 561)
 			{
 				foundNatureRunes = true;
-				Assert.assertEquals("Nature runes quantity should be 10", 10, quantities[i]);
+				Assert.assertEquals("Nature runes quantity should be 10", 10, requirements.get(i).getQuantity());
 			}
 		}
 		Assert.assertTrue("Should find coins requirement", foundCoins);
@@ -431,14 +427,12 @@ public class TransportLoaderTest
 		Transport transport = getFirstTransport(transports.get(origin));
 
 		TransportItems items = transport.getItemRequirements();
-		int[][] requiredItems = items.getItems();
-		int[] quantities = items.getQuantities();
+		var requirements = items.getRequirements();
 
-		Assert.assertEquals("Should have one item requirement (OR group)", 1, requiredItems.length);
-		Assert.assertEquals("Should have one quantity requirement", 1, quantities.length);
+		Assert.assertEquals("Should have one item requirement (OR group)", 1, requirements.size());
 
 		// The OR group should contain both items
-		int[] itemGroup = requiredItems[0];
+		int[] itemGroup = requirements.get(0).getItemIds();
 		Assert.assertEquals("Should have two items in OR group", 2, itemGroup.length);
 
 		// Should contain both coins and nature runes
@@ -458,7 +452,7 @@ public class TransportLoaderTest
 		Assert.assertTrue("Should contain nature runes", hasNatureRunes);
 
 		// Quantity should be the maximum (10)
-		Assert.assertEquals("Quantity should be max of OR group", 10, quantities[0]);
+		Assert.assertEquals("Quantity should be max of OR group", 10, requirements.get(0).getQuantity());
 	}
 
 	@Test
@@ -475,14 +469,13 @@ public class TransportLoaderTest
 		TransportItems items = transport.getItemRequirements();
 		Assert.assertNotNull("Item requirements should not be null", items);
 
-		int[][] requiredItems = items.getItems();
-		int[] quantities = items.getQuantities();
+		var requirements = items.getRequirements();
 
-		Assert.assertEquals("Should have one item requirement", 1, requiredItems.length);
-		Assert.assertEquals("Quantity should be 100", 100, quantities[0]);
+		Assert.assertEquals("Should have one item requirement", 1, requirements.size());
+		Assert.assertEquals("Quantity should be 100", 100, requirements.get(0).getQuantity());
 
 		// Should resolve to the item IDs from the COINS variation
-		Assert.assertTrue("Should have at least one item", requiredItems[0].length > 0);
+		Assert.assertTrue("Should have at least one item", requirements.get(0).getItemIds().length > 0);
 	}
 
 	@Test
@@ -513,12 +506,10 @@ public class TransportLoaderTest
 		TransportItems items = transport.getItemRequirements();
 		Assert.assertNotNull("Item requirements should not be null", items);
 
-		int[][] requiredItems = items.getItems();
-		int[] quantities = items.getQuantities();
+		var requirements = items.getRequirements();
 
 		// Should have 3 item groups: coins AND (nature|air) runes AND earth runes
-		Assert.assertEquals("Should have three item groups", 3, requiredItems.length);
-		Assert.assertEquals("Should have three quantities", 3, quantities.length);
+		Assert.assertEquals("Should have three item groups", 3, requirements.size());
 	}
 
 	@Test

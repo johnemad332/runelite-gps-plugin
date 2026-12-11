@@ -2,7 +2,6 @@ package gps.transport.parser;
 
 import java.util.*;
 
-import lombok.extern.slf4j.Slf4j;
 import gps.*;
 import gps.transport.requirement.*;
 
@@ -19,7 +18,7 @@ import gps.transport.requirement.*;
  * Example: {@code DRAMEN_STAFF=1|LUNAR_STAFF=1} (need either)
  * </p>
  */
-@Slf4j public class ItemRequirementParser implements FieldParser<TransportItems> {
+public class ItemRequirementParser implements FieldParser<TransportItems> {
     @Override public TransportItems parse(String value) {
         if (value == null || value.isEmpty()) return null;
 
@@ -30,7 +29,6 @@ import gps.transport.requirement.*;
             return requirements.isEmpty() ? null : new TransportItems(requirements);
         }
         catch (NumberFormatException e) {
-            log.error("Invalid item or quantity: {}", value);
             ParseErrors.record("item", value);
             return null;
         }

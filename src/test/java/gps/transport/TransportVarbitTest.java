@@ -8,6 +8,8 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 import gps.transport.parser.VarCheckType;
 import gps.transport.parser.VarRequirement;
+import gps.transport.parser.FieldParser;
+import static gps.transport.parser.VarRequirement.VarType.VARBIT;
 
 public class TransportVarbitTest
 {
@@ -17,7 +19,7 @@ public class TransportVarbitTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(1, 5);
-		VarRequirement v = VarRequirement.varbit(1, 5, VarCheckType.EQUAL);
+		VarRequirement v = new VarRequirement(VARBIT, 1, 5, VarCheckType.EQUAL);
 		assertTrue(v.check(values));
 		values.put(1, 4);
 		assertFalse(v.check(values));
@@ -28,7 +30,7 @@ public class TransportVarbitTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(2, 10);
-		VarRequirement v = VarRequirement.varbit(2, 5, VarCheckType.GREATER);
+		VarRequirement v = new VarRequirement(VARBIT, 2, 5, VarCheckType.GREATER);
 		assertTrue(v.check(values));
 		values.put(2, 5);
 		assertFalse(v.check(values));
@@ -39,7 +41,7 @@ public class TransportVarbitTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(3, 3);
-		VarRequirement v = VarRequirement.varbit(3, 5, VarCheckType.SMALLER);
+		VarRequirement v = new VarRequirement(VARBIT, 3, 5, VarCheckType.SMALLER);
 		assertTrue(v.check(values));
 		values.put(3, 5);
 		assertFalse(v.check(values));
@@ -50,9 +52,9 @@ public class TransportVarbitTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(4, 0b1010);
-		VarRequirement v = VarRequirement.varbit(4, 0b0010, VarCheckType.BIT_SET);
+		VarRequirement v = new VarRequirement(VARBIT, 4, 0b0010, VarCheckType.BIT_SET);
 		assertTrue(v.check(values));
-		v = VarRequirement.varbit(4, 0b0100, VarCheckType.BIT_SET);
+		v = new VarRequirement(VARBIT, 4, 0b0100, VarCheckType.BIT_SET);
 		assertFalse(v.check(values));
 	}
 
@@ -63,7 +65,7 @@ public class TransportVarbitTest
 		long nowMinutes = System.currentTimeMillis() / 60000;
 		values.put(5, (int) (nowMinutes - 10)); // stored timestamp 10 minutes ago
 
-		VarRequirement v = VarRequirement.varbit(5, 5, VarCheckType.COOLDOWN_MINUTES);
+		VarRequirement v = new VarRequirement(VARBIT, 5, 5, VarCheckType.COOLDOWN_MINUTES);
 		assertTrue(v.check(values)); // 10 > 5
 
 		values.put(5, (int) (nowMinutes - 3)); // 3 minutes ago
@@ -76,7 +78,7 @@ public class TransportVarbitTest
 	@Test
 	public void alternativesPassWhenAnyHolds()
 	{
-		java.util.Set<VarRequirement> parsed = gps.transport.parser.VarRequirementParser.forVarbits().parse("3=1;1=5||2=5");
+		java.util.Set<VarRequirement> parsed = FieldParser.VARBITS.parse("3=1;1=5||2=5");
 		assertEquals(2, parsed.size());
 		VarRequirement either = null;
 		for (VarRequirement requirement : parsed)
@@ -95,7 +97,7 @@ public class TransportVarbitTest
 		values.put(2, 0);
 		assertFalse(either.check(values));
 		assertFalse(either.checkWith(id -> 0));
-		assertTrue(gps.transport.parser.VarRequirementParser.forVarbits().parse("1=5||2=5").iterator().next()
-			.equals(gps.transport.parser.VarRequirementParser.forVarbits().parse("1=5||2=5").iterator().next()));
+		assertTrue(FieldParser.VARBITS.parse("1=5||2=5").iterator().next()
+			.equals(FieldParser.VARBITS.parse("1=5||2=5").iterator().next()));
 	}
 }

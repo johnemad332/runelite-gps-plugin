@@ -1,0 +1,37 @@
+Type	Old label	Old landing	Current label	Current landing
+TELEPORTATION_SPELL	Watchtower Teleport	2546 3112 0	Watchtower Teleport	2933 4712 2
+TELEPORTATION_ITEM	Watchtower tablet	2546 3112 0	Watchtower tablet	2933 4712 2
+TELEPORTATION_ITEM	Paddewwa tablet	3097 9881 0	Paddewwa tablet	3100 9883 0
+TELEPORTATION_ITEM	Desert amulet 3: Teleport	3420 2917 0	Desert amulet: Nardah	3420 2918 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Lumbridge)	3221 3218 0	Respawn Portal (Lumbridge)	3221 3219 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Lumbridge)	3221 3218 0	Host's Respawn Portal (Lumbridge)	3221 3219 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Falador)	2964 3378 0	Respawn Portal (Falador)	2970 3342 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Falador)	2964 3378 0	Host's Respawn Portal (Falador)	2970 3342 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Camelot)	2757 3479 0	Respawn Portal (Camelot)	2757 3478 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Camelot)	2757 3479 0	Host's Respawn Portal (Camelot)	2757 3478 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Edgeville)	3095 3469 0	Respawn Portal (Edgeville)	3094 3469 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Edgeville)	3095 3469 0	Host's Respawn Portal (Edgeville)	3094 3469 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Prifddinas)	3265 6077 0	Respawn Portal (Prifddinas)	3263 6066 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Prifddinas)	3265 6077 0	Host's Respawn Portal (Prifddinas)	3263 6066 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Ferox Enclave)	3151 3636 0	Respawn Portal (Ferox Enclave)	3151 3635 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Ferox Enclave)	3151 3636 0	Host's Respawn Portal (Ferox Enclave)	3151 3635 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Kourend Castle)	1630 3674 0	Respawn Portal (Kourend Castle)	1640 3673 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Kourend Castle)	1630 3674 0	Host's Respawn Portal (Kourend Castle)	1640 3673 0
+TELEPORTATION_PORTAL_POH	Respawn Portal (Civitas illa Fortis)	1682 3135 0	Respawn Portal (Civitas illa Fortis)	1682 3134 0
+TELEPORTATION_PORTAL_POH	Host's Respawn Portal (Civitas illa Fortis)	1682 3135 0	Host's Respawn Portal (Civitas illa Fortis)	1682 3134 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Lumbridge)	3221 3218 0	Portal Nexus: Respawn (Lumbridge)	3221 3219 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Lumbridge)	3221 3218 0	Host's Portal Nexus: Respawn (Lumbridge)	3221 3219 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Falador)	2964 3378 0	Portal Nexus: Respawn (Falador)	2970 3342 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Falador)	2964 3378 0	Host's Portal Nexus: Respawn (Falador)	2970 3342 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Camelot)	2757 3479 0	Portal Nexus: Respawn (Camelot)	2757 3478 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Camelot)	2757 3479 0	Host's Portal Nexus: Respawn (Camelot)	2757 3478 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Edgeville)	3095 3469 0	Portal Nexus: Respawn (Edgeville)	3094 3469 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Edgeville)	3095 3469 0	Host's Portal Nexus: Respawn (Edgeville)	3094 3469 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Prifddinas)	3265 6077 0	Portal Nexus: Respawn (Prifddinas)	3263 6066 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Prifddinas)	3265 6077 0	Host's Portal Nexus: Respawn (Prifddinas)	3263 6066 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Ferox Enclave)	3151 3636 0	Portal Nexus: Respawn (Ferox Enclave)	3151 3635 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Ferox Enclave)	3151 3636 0	Host's Portal Nexus: Respawn (Ferox Enclave)	3151 3635 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Kourend Castle)	1630 3674 0	Portal Nexus: Respawn (Kourend Castle)	1640 3673 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Kourend Castle)	1630 3674 0	Host's Portal Nexus: Respawn (Kourend Castle)	1640 3673 0
+TELEPORTATION_PORTAL_POH	Portal Nexus: Respawn (Civitas illa Fortis)	1682 3135 0	Portal Nexus: Respawn (Civitas illa Fortis)	1682 3134 0
+TELEPORTATION_PORTAL_POH	Host's Portal Nexus: Respawn (Civitas illa Fortis)	1682 3135 0	Host's Portal Nexus: Respawn (Civitas illa Fortis)	1682 3134 0

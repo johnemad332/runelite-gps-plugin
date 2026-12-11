@@ -36,10 +36,11 @@ abstract class GpsOverlay extends Overlay {
     }
 
     static boolean directionChanges(int previous, int current, int next) {
-        int dx1 = unpackWorldX(current) - unpackWorldX(previous);
-        int dy1 = unpackWorldY(current) - unpackWorldY(previous);
-        int dx2 = unpackWorldX(next) - unpackWorldX(current);
-        int dy2 = unpackWorldY(next) - unpackWorldY(current);
-        return dx1 != dx2 || dy1 != dy2;
+        return !straight(unpackWorldX(previous), unpackWorldX(current), unpackWorldX(next))
+            || !straight(unpackWorldY(previous), unpackWorldY(current), unpackWorldY(next));
+    }
+
+    private static boolean straight(int before, int at, int after) {
+        return at - before == after - at;
     }
 }

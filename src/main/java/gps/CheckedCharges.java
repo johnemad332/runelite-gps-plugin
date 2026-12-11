@@ -1,5 +1,7 @@
 package gps;
 
+import static gps.TravelMessage.*;
+
 import java.util.*;
 import java.util.regex.*;
 import net.runelite.api.*;
@@ -10,8 +12,6 @@ import static net.runelite.api.gameval.ItemID.*;
 
 /** Session-local measurements. Each belongs to a particular carried copy, never to every copy of its item ID. */
 public final class CheckedCharges {
-    private static final Pattern WHISTLE = Pattern.compile("Your quetzal whistle has (\\d{1,4}|one|no) charges? remaining\\.");
-    private static final Pattern BOOK = Pattern.compile("Your book has (\\d{1,4}) charges left\\.");
     private final Map<Integer, Integer> slots = new HashMap<>();
     private Map<Integer, Integer> counts = Map.of();
     private int pendingId, deadline;
@@ -56,11 +56,10 @@ public final class CheckedCharges {
 
     private static int reported(int id, String text) {
         if (id == CHRONICLE) {
-            if (text.equals("You have one charge left in your book.")) return 1;
-            if (text.equals("Your book has run out of charges.")
-                || text.equals("Your book does not have any charges. Purchase some Teleport Cards from Diango.")) return 0;
+            if (BOOK_ONE.matcher(text).matches()) return 1;
+            if (BOOK_EMPTY.matcher(text).matches()) return 0;
         }
-        Matcher match = (id == CHRONICLE ? BOOK : WHISTLE).matcher(text);
+        Matcher match = (id == CHRONICLE ? BOOK_CHARGES : WHISTLE_CHARGES).matcher(text);
         if (!match.matches()) return -1;
         String value = match.group(1);
         return value.equals("no") ? 0 : value.equals("one") ? 1 : Integer.parseInt(value);

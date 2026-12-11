@@ -16,6 +16,9 @@ import gps.pathfinder.*;
 import static gps.WorldPointUtil.distanceBetween;
 
 public class PathMapOverlay extends GpsOverlay {
+    private static final int[] MAP_CONTROLS = {InterfaceID.Worldmap.OVERVIEW_CONTAINER, InterfaceID.Worldmap.MAPLIST_BOX_GRAPHIC0};
+    private static final Stroke WALK = new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final Stroke JUMP = new BasicStroke(1, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[]{9}, 0);
     @Inject private TooltipManager tooltips;
 
     @Inject private PathMapOverlay(Client client, ShortestPathPlugin plugin) {
@@ -80,9 +83,6 @@ public class PathMapOverlay extends GpsOverlay {
      * DirectionArrow, see {@link ArrowHead}.)
      */
     private void drawArrowPath(Graphics2D graphics, WorldMapProjection.View map, List<PathStep> path, Set<Integer> sailingEdges) {
-        Stroke walkStroke = new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-        Stroke jumpStroke = new BasicStroke(1, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[]{9}, 0);
-
         int i = 0;
         while (i < path.size() - 1) {
             int from = path.get(i).getPackedPosition();
@@ -110,10 +110,10 @@ public class PathMapOverlay extends GpsOverlay {
                     Color pathColour = graphics.getColor();
                     graphics.setColor(plugin.getSailingPathColor());
                     for (int s = 0; s < track.length - 1; s++)
-                        drawMapSegment(graphics, map, track[s], track[s + 1], walkStroke);
+                        drawMapSegment(graphics, map, track[s], track[s + 1], WALK);
                     graphics.setColor(pathColour);
                 }
-                else drawMapSegment(graphics, map, from, next, jumpStroke);
+                else drawMapSegment(graphics, map, from, next, JUMP);
                 i++;
                 continue;
             }
@@ -127,7 +127,7 @@ public class PathMapOverlay extends GpsOverlay {
                     break;
                 j++;
             }
-            drawMapSegment(graphics, map, from, path.get(j).getPackedPosition(), walkStroke);
+            drawMapSegment(graphics, map, from, path.get(j).getPackedPosition(), WALK);
             i = j;
         }
     }
@@ -142,16 +142,11 @@ public class PathMapOverlay extends GpsOverlay {
     }
 
     private Area getWorldMapClipArea(Rectangle baseRectangle) {
-        Widget overview = client.getWidget(InterfaceID.Worldmap.OVERVIEW_CONTAINER);
-        Widget surfaceSelector = client.getWidget(InterfaceID.Worldmap.MAPLIST_BOX_GRAPHIC0);
-
         var clipArea = new Area(baseRectangle);
-
-        if (overview != null && !overview.isHidden()) clipArea.subtract(new Area(overview.getBounds()));
-
-        if (surfaceSelector != null && !surfaceSelector.isHidden())
-            clipArea.subtract(new Area(surfaceSelector.getBounds()));
-
+        for (int id : MAP_CONTROLS) {
+            Widget control = client.getWidget(id);
+            if (control != null && !control.isHidden()) clipArea.subtract(new Area(control.getBounds()));
+        }
         return clipArea;
     }
 }

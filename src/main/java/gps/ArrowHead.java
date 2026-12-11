@@ -12,27 +12,17 @@ import java.awt.geom.*;
  * as also used by the port-tasks plugin.
  */
 public final class ArrowHead {
+    private static final Shape UNIT_HEAD = new Polygon(new int[]{0, -1, 1}, new int[]{0, -2, -2}, 3);
+
     /**
      * Fills an arrowhead pointing from (x1, y1) towards (x2, y2), with its tip at (x2, y2).
      *
      * @param size length of the arrowhead in pixels (its width is {@code size})
      */
     public static void draw(Graphics2D graphics, double x1, double y1, double x2, double y2, double size) {
-        Path2D head = new Path2D.Double();
-        head.moveTo(0, 0);
-        head.lineTo(-size / 2.0, -size);
-        head.lineTo(size / 2.0, -size);
-        head.closePath();
-
-        var tx = new AffineTransform();
-        double angle = Math.atan2(y2 - y1, x2 - x1);
-        tx.translate(x2, y2);
-        tx.rotate(angle - Math.PI / 2d);
-
-        Graphics2D g = (Graphics2D) graphics.create();
-        // Compose (not replace) so the overlay's existing transform/clip stay intact.
-        g.transform(tx);
-        g.fill(head);
-        g.dispose();
+        var transform = AffineTransform.getTranslateInstance(x2, y2);
+        transform.rotate(Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2);
+        transform.scale(size / 2, size / 2);
+        graphics.fill(transform.createTransformedShape(UNIT_HEAD));
     }
 }

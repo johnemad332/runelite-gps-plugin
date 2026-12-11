@@ -41,7 +41,7 @@ public class KeldagrimAccessTest
 	}
 
 	@Test
-	public void bothCartsAndBlastFurnaceOpenAfterVeldaban()
+	public void cartsOpenAfterVeldabanAndGroupingTeleportOnFirstVisit()
 	{
 		setStage(0);
 		assertAccess(false);
@@ -182,7 +182,7 @@ public class KeldagrimAccessTest
 			assertEquals("Cart at " + Arrays.toString(point), expected, Arrays.stream(choices)
 				.anyMatch(edge -> edge.isType(TransportType.MINECART) && edge.getDestination() == landing));
 		}
-		assertEquals("Blast Furnace grouping teleport", expected, Arrays.stream(config.getUsableTeleports(false))
+		assertEquals("Blast Furnace grouping teleport unlocks on first visiting Keldagrim", client.getVarbitValue(571) >= 5, Arrays.stream(config.getUsableTeleports(false))
 			.anyMatch(edge -> edge.hasDisplayInfo("Blast Furnace Minigame Teleport")));
 	}
 

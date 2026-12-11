@@ -8,7 +8,7 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.util.Text;
-import static gps.transport.parser.TsvParser.resourceRows;
+import static gps.transport.parser.TsvParser.slotVarbits;
 
 /** The personal slot order and destination names used by the game's nexus menu. */
 final class PohNexus {
@@ -16,8 +16,7 @@ final class PohNexus {
     private static final int DESTINATION_NAME = 660;
     private static final Pattern MENU_SHORTCUT = Pattern.compile("^[A-Za-z0-9]\\s*:\\s*");
     // Pairs in menu order: the player's permanent slot and the open house's temporary slot.
-    private static final int[][] SLOTS = resourceRows("/poh/nexus-slots.tsv").stream()
-        .map(row -> new int[]{Integer.parseInt(row[1]), Integer.parseInt(row[2])}).toArray(int[][]::new);
+    private static final int[][] SLOTS = slotVarbits("/poh/nexus-slots.tsv");
 
     static boolean menuOpen(Client client) {
         var menu = client.getWidget(InterfaceID.TelenexusTeleport.UNIVERSE);

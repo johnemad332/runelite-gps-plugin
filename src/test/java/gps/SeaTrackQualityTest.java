@@ -30,7 +30,7 @@ public class SeaTrackQualityTest
 
 		// Real helm changes via the windowed corner detector — per-point bearings count the
 		// integer stair-stepping of densified straight chords as phantom turns.
-		int straightLegs = SailingSea.trackCorners(track).size() - 1;
+		int straightLegs = trackCorners(track).size() - 1;
 
 		int minClearance = Integer.MAX_VALUE;
 		int clearanceAtX = -1;
@@ -104,13 +104,13 @@ public class SeaTrackQualityTest
 					!SailingSea.obstacleAt(
 						WorldPointUtil.unpackWorldX(point), WorldPointUtil.unpackWorldY(point)));
 			}
-			int straightLegs = SailingSea.trackCorners(track).size() - 1;
+			int straightLegs = trackCorners(track).size() - 1;
 			String offenders = bearingOffenders(track, true);
 			System.out.println("TRACK QUALITY (hulls on course): " + straightLegs
 				+ " straight leg(s) over " + track.length + " points;"
 				+ (offenders.isEmpty() ? " all on the bearing grid" : " off-grid:" + offenders));
 			StringBuilder geometry = new StringBuilder("TRACK GEOMETRY corners:");
-			for (int c : SailingSea.trackCorners(track))
+			for (int c : trackCorners(track))
 			{
 				geometry.append(' ').append(c).append('@')
 					.append(WorldPointUtil.unpackWorldX(track[c])).append(',')
@@ -146,7 +146,7 @@ public class SeaTrackQualityTest
 	 */
 	private static String bearingOffenders(int[] track, boolean hullDodges)
 	{
-		List<Integer> corners = SailingSea.trackCorners(track);
+		List<Integer> corners = trackCorners(track);
 		StringBuilder offenders = new StringBuilder();
 		for (int c = 0; c + 1 < corners.size(); c++)
 		{
@@ -204,6 +204,31 @@ public class SeaTrackQualityTest
 			}
 		}
 		return 6;
+	}
+
+	/**
+	 * Indices of the REAL corners of a dense track: direction measured over a two-point
+	 * window on each side, so the integer stair-stepping of a densified straight chord
+	 * (E, E, NE, E...) does not count as helm changes. First and last index included.
+	 */
+	private static List<Integer> trackCorners(int[] track) {
+		List<Integer> corners = new ArrayList<>();
+		corners.add(0);
+		for (int w = 2; w + 2 < track.length; w++) {
+			double inX = WorldPointUtil.unpackWorldX(track[w]) - WorldPointUtil.unpackWorldX(track[w - 2]);
+			double inY = WorldPointUtil.unpackWorldY(track[w]) - WorldPointUtil.unpackWorldY(track[w - 2]);
+			double outX = WorldPointUtil.unpackWorldX(track[w + 2]) - WorldPointUtil.unpackWorldX(track[w]);
+			double outY = WorldPointUtil.unpackWorldY(track[w + 2]) - WorldPointUtil.unpackWorldY(track[w]);
+			double cross = inX * outY - inY * outX;
+			double dot = inX * outX + inY * outY;
+			// > ~18 degrees of direction change across the window = a genuine turn.
+			if (Math.abs(Math.atan2(cross, dot)) > Math.toRadians(18)) {
+				corners.add(w);
+				w += 2;
+			}
+		}
+		corners.add(track.length - 1);
+		return corners;
 	}
 
 }

@@ -25,14 +25,6 @@ import static gps.MethodAvailability.*;
     public static final List<Integer> RUNE_POUCHES = Arrays.asList(ItemID.BH_RUNE_POUCH, ItemID.BH_RUNE_POUCH_TROUVER,
         ItemID.DIVINE_RUNE_POUCH, ItemID.DIVINE_RUNE_POUCH_TROUVER
     );
-    public static final int[] RUNE_POUCH_RUNE_VARBITS = {
-            VarbitID.RUNE_POUCH_TYPE_1, VarbitID.RUNE_POUCH_TYPE_2, VarbitID.RUNE_POUCH_TYPE_3, VarbitID.RUNE_POUCH_TYPE_4,
-            VarbitID.RUNE_POUCH_TYPE_5, VarbitID.RUNE_POUCH_TYPE_6
-        };
-    public static final int[] RUNE_POUCH_AMOUNT_VARBITS = {
-            VarbitID.RUNE_POUCH_QUANTITY_1, VarbitID.RUNE_POUCH_QUANTITY_2, VarbitID.RUNE_POUCH_QUANTITY_3, VarbitID.RUNE_POUCH_QUANTITY_4,
-            VarbitID.RUNE_POUCH_QUANTITY_5, VarbitID.RUNE_POUCH_QUANTITY_6
-        };
     public static final Set<Integer> CURRENCIES = Set.of(
         ItemID.COINS, ItemID.VILLAGE_TRADE_STICKS, ItemID.ECTOTOKEN, ItemID.WARGUILD_TOKENS);
 
@@ -47,8 +39,8 @@ import static gps.MethodAvailability.*;
     @Getter private final Transport[] allTransports;
     // Every data-level transport origin tile, availability-ignored: used to snap blocked
     // object-footprint targets (a Quest Helper cave tile) to the object's real entrance side.
-    @Getter private final Map<Integer, Integer> housePortals = new HashMap<>();
-    private final Set<Integer> transportOriginTiles = new HashSet<>();
+    @Getter private final Map<Integer, Integer> housePortals;
+    private final Set<Integer> transportOriginTiles;
     private final Map<String, Set<Integer>> allDestinations;
     private final Map<String, Set<Integer>> filteredDestinations;
     /**
@@ -63,6 +55,11 @@ import static gps.MethodAvailability.*;
     private final TransportTypeConfig transportTypeConfig;
     private static final Skill[] SKILLS = Skill.values();
     private final int[] boostedSkillLevelsAndMore = new int[SKILLS.length + 3];
+    private final int[] baseLevels = new int[SKILLS.length];
+    private static final Set<String> FREE_MINIGAMES = Set.of("Castle Wars Minigame Teleport", "Clan Wars Minigame Teleport",
+        "Last Man Standing Minigame Teleport");
+    private static final Set<Quest> DREAM_QUESTS = gps.transport.parser.TsvParser.resourceRows("/nightmare-zone-quests.tsv").stream()
+        .map(row -> Quest.valueOf(row[0])).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private final Map<Quest, QuestState> questStates = new HashMap<>();
     private final Map<Integer, Integer> varbitValues = new HashMap<>();
     /**
@@ -82,6 +79,8 @@ import static gps.MethodAvailability.*;
      */
     @Getter private Item[] bankSnapshot = null;
     @Getter @Setter private int fossilUnlocks;
+    @Getter @Setter private String confirmedRespawn;
+    private String selectedRespawn;
     public Set<String> availableSpiritTrees = null;
     /**
      * Bank tiles the player may use for path banking state (requirements satisfied). Rebuilt in {@link #refresh()}.
@@ -158,6 +157,7 @@ import static gps.MethodAvailability.*;
     // pickups and the "N gp fare" label all scale by this (capture 20260907-114507: the crew
     // charged half the row). 100 = no discount.
     @Getter private int charterFarePercent = 100;
+    private boolean lassarRingNeedsSpace;
 
 
     /** The percentage of a transport's listed coin fare the player actually pays (100 unless charter). */
@@ -343,35 +343,42 @@ import static gps.MethodAvailability.*;
     }
 
     public PathfinderConfig(Client client, ShortestPathConfig config, PohFurnitureSettings houseFurniture) {
-        this.houseFurniture = houseFurniture;
-        this.client = client;
-        this.config = config;
-        this.transportTypeConfig = new TransportTypeConfig(config);
-        this.mapData = SplitFlagMap.fromResources();
-        this.map = ThreadLocal.withInitial(() -> new CollisionMap(mapData));
-        Map<Integer, Set<Transport>> loadedTransports = TransportLoader.loadAllFromResources();
-        remapPohDestinations(loadedTransports);
-        this.allTransports = flatten(loadedTransports);
-        indexTransportOrigins();
-        this.allDestinations = Destination.loadAllFromResources();
-        this.filteredDestinations = filterDestinations(allDestinations);
-        this.destinations = allDestinations;
-        this.bankRequirements = Destination.loadBankRequirementsFromResources();
+        this(client, config, houseFurniture, SplitFlagMap.fromResources(), loadTransports(), Destination.loadAllFromResources(),
+            null, Destination.loadBankRequirementsFromResources());
     }
 
-    protected PathfinderConfig(Client client, ShortestPathConfig config, SplitFlagMap mapData, Map<Integer, Set<Transport>> allTransports,
-        Map<String, Set<Integer>> allDestinations, Map<String, Set<Integer>> filteredDestinations,
-        Map<Integer, DestinationRequirements> bankRequirements) {
-        this.houseFurniture = new PohFurnitureSettings(config, null);
+    static Map<Integer, Set<Transport>> loadTransports() {
+        var transports = TransportLoader.loadAllFromResources();
+        remapPohDestinations(transports);
+        return transports;
+    }
+
+    protected PathfinderConfig(Client client, ShortestPathConfig config, SplitFlagMap mapData, Map<Integer, Set<Transport>> transports,
+        Map<String, Set<Integer>> destinations, Map<String, Set<Integer>> filtered, Map<Integer, DestinationRequirements> banks) {
+        this(client, config, new PohFurnitureSettings(config, null), mapData, transports, destinations, filtered, banks);
+    }
+
+    private PathfinderConfig(Client client, ShortestPathConfig config, PohFurnitureSettings houseFurniture, SplitFlagMap mapData,
+        Map<Integer, Set<Transport>> allTransports, Map<String, Set<Integer>> allDestinations,
+        Map<String, Set<Integer>> filteredDestinations, Map<Integer, DestinationRequirements> bankRequirements) {
+        this.houseFurniture = houseFurniture;
         this.client = client;
         this.config = config;
         this.transportTypeConfig = new TransportTypeConfig(config);
         this.mapData = mapData;
         this.map = ThreadLocal.withInitial(() -> new CollisionMap(this.mapData));
         this.allTransports = flatten(allTransports);
-        indexTransportOrigins();
+        var portals = new HashMap<Integer, Integer>();
+        var origins = new HashSet<Integer>();
+        for (var transport : this.allTransports) {
+            if (transport.getOrigin() != Transport.UNDEFINED_ORIGIN) origins.add(transport.getOrigin());
+            if (transport.isType(TELEPORTATION_PORTAL) && transport.getDestination() == PlayerOwnedHouse.LANDING && transport.objectId() != null)
+                portals.put(transport.objectId(), transport.getOrigin());
+        }
+        this.housePortals = Collections.unmodifiableMap(portals);
+        this.transportOriginTiles = Collections.unmodifiableSet(origins);
         this.allDestinations = allDestinations;
-        this.filteredDestinations = filteredDestinations;
+        this.filteredDestinations = filteredDestinations == null ? filterDestinations(allDestinations) : filteredDestinations;
         this.destinations = allDestinations;
         this.bankRequirements = bankRequirements;
     }
@@ -395,8 +402,8 @@ import static gps.MethodAvailability.*;
         this.map = ThreadLocal.withInitial(() -> new CollisionMap(this.mapData));
         this.allTransports = source.allTransports;
         this.pohPortalNames = source.pohPortalNames;
-        this.housePortals.putAll(source.housePortals);
-        this.transportOriginTiles.addAll(source.transportOriginTiles);
+        this.housePortals = source.housePortals;
+        this.transportOriginTiles = source.transportOriginTiles;
         this.allDestinations = source.allDestinations;
         this.filteredDestinations = source.filteredDestinations;
         this.destinations = source.allDestinations;
@@ -462,6 +469,7 @@ import static gps.MethodAvailability.*;
         copy.costConsumableTeleportationItems = costConsumableTeleportationItems;
         copy.currencyThreshold = currencyThreshold;
         copy.charterFarePercent = charterFarePercent;
+        copy.lassarRingNeedsSpace = lassarRingNeedsSpace;
         copy.canoeAxeStored = canoeAxeStored;
         copy.ringStaff = ringStaff;
         copy.bankPickupCost = bankPickupCost;
@@ -476,6 +484,7 @@ import static gps.MethodAvailability.*;
         // The type config was copied by value in the constructor (states as refreshed and adjusted).
         // Unlock state the extras gate reads (skills), and the catalog views (plan step N8: the
         // ParallelCopyFidelityTest audit found these missing).
+        System.arraycopy(baseLevels, 0, copy.baseLevels, 0, baseLevels.length);
         System.arraycopy(boostedSkillLevelsAndMore, 0, copy.boostedSkillLevelsAndMore, 0, boostedSkillLevelsAndMore.length);
         copy.usableFingerprint = usableFingerprint;
         copy.methodAvailability = methodAvailability;
@@ -559,17 +568,7 @@ import static gps.MethodAvailability.*;
         return null;
     }
 
-    private void indexTransportOrigins() {
-        for (var transport : allTransports) {
-            if (transport.getOrigin() != Transport.UNDEFINED_ORIGIN) transportOriginTiles.add(transport.getOrigin());
-            if (transport.getType() == TELEPORTATION_PORTAL && transport.getDestination() == PlayerOwnedHouse.LANDING && transport.objectId() != null)
-                housePortals.put(transport.objectId(), transport.getOrigin());
-        }
-    }
-
-    /** Whether any transport row (available or not) departs from this tile. */
-    /** Every loaded transport row, for the data lint tests. */
-
+    /** Whether any transport leaves this tile, irrespective of its current availability. */
     public boolean isTransportOrigin(int packed) { return transportOriginTiles.contains(packed); }
 
     public CollisionMap getMap() { return map.get(); }
@@ -653,6 +652,8 @@ import static gps.MethodAvailability.*;
         checkedCharges = source.checkedCharges;
         balloonStoredLogs = source.balloonStoredLogs;
         fossilUnlocks = source.fossilUnlocks;
+        confirmedRespawn = source.confirmedRespawn;
+        selectedRespawn = source.selectedRespawn;
         pohBuiltPortals = source.pohBuiltPortals;
         pohNexus = source.pohNexus;
         hosted = source.hosted;
@@ -717,11 +718,15 @@ import static gps.MethodAvailability.*;
             int farePercent = 100;
             if (questFinished(Quest.CABIN_FEVER)) farePercent /= 2;
             ItemContainer worn = client.getItemContainer(InventoryID.WORN);
+            lassarRingNeedsSpace = RoutingItemDependencies.lassarRingNeedsSpace(client.getItemContainer(InventoryID.INV), worn);
             if (worn != null && worn.contains(ItemID.RING_OF_CHAROS_UNLOCKED)) farePercent /= 2;
             charterFarePercent = farePercent;
 
             int i = 0;
-            for (; i < SKILLS.length; i++) boostedSkillLevelsAndMore[i] = client.getBoostedSkillLevel(SKILLS[i]);
+            for (; i < SKILLS.length; i++) {
+                boostedSkillLevelsAndMore[i] = client.getBoostedSkillLevel(SKILLS[i]);
+                baseLevels[i] = client.getRealSkillLevel(SKILLS[i]);
+            }
             boostedSkillLevelsAndMore[i++] = client.getTotalLevel(); // skill total level
             boostedSkillLevelsAndMore[i++] = getCombatLevel(); // combat level
             boostedSkillLevelsAndMore[i] = client.getVarpValue(VarPlayerID.QP); // quest points
@@ -755,7 +760,7 @@ import static gps.MethodAvailability.*;
     private boolean satisfiesBankDestinationRequirements(int tile) {
         DestinationRequirements dr = bankRequirements.get(tile);
         if (dr == null || dr.isEmpty()) return true;
-        if (nextMissingLevel(dr.getSkillLevels(), 0, false) >= 0) return false;
+        if (nextMissingLevel(dr.getSkillLevels(), 0, false, false) >= 0) return false;
         for (var quest : dr.getQuests()) {
             if (!questFinished(quest)) return false;
         }
@@ -831,7 +836,14 @@ import static gps.MethodAvailability.*;
 
         // Fairy ring staff/diary requirements are enforced later in hasRequiredItems() and classifyAvailability().
         int[] staves = BankPickupRequirements.fairyRingStaves(client);
-        ringStaff = staves.length == 0 ? null : new TransportItems(new int[][]{null}, new int[][]{staves}, new int[][]{null}, new int[]{1});
+        ringStaff = staves.length == 0 ? null : new TransportItems(List.of(new ItemRequirement(null, staves, null, 1)));
+        var world = client.getWorldType();
+        selectedRespawn = client.getGameState() == GameState.LOGGED_IN && world != null && world.contains(WorldType.MEMBERS)
+            && !world.contains(WorldType.DEADMAN)
+            ? RespawnPoint.selected(this::varbitValue, questFinished(Quest.SONG_OF_THE_ELVES), confirmedRespawn) : null;
+        boolean noMinigames = world != null && (world.contains(WorldType.PVP)
+            || world.contains(WorldType.DEADMAN) && !world.contains(WorldType.SEASONAL));
+        boolean freeWorld = client.getWorld() > 0 && world != null && !world.contains(WorldType.MEMBERS);
         var missingNetworkQuests = new EnumMap<TransportType, List<String>>(TransportType.class);
         for (TransportType type : TransportType.values()) {
             Quest quest = TransportTypePresentation.gateQuestOf(type);
@@ -857,6 +869,7 @@ import static gps.MethodAvailability.*;
             Transport transport = allTransports[index];
             TransportType type = transport.getType();
             boolean guest = HostedHouse.isRoute(transport);
+            if (type == TELEPORTATION_MINIGAME && (noMinigames || freeWorld && !FREE_MINIGAMES.contains(transport.getDisplayInfo()))) continue;
             if (guest && (!hostsEligible || !hosted.allows(transport)
                 || (HostedHouse.garden(type) && !transportTypeConfig.isEnabled(type))
                 || (type == SPIRIT_TREE && !checkPlantedSpiritTrees(transport)))) continue;
@@ -882,7 +895,7 @@ import static gps.MethodAvailability.*;
             // here (excluded methods still appear in the catalog, flagged separately).
             boolean catalogEligible = passesCatalogGates(transport);
             if (!guest && !catalogEligible) continue;
-            String worldLock = guest ? null : worldLock(transport);
+            String worldLock = respawnMismatch(transport) ? "lock.respawn" : guest ? null : worldLock(transport);
             if (catalog != null && TeleportMethod.isMethodType(type) && catalogEligible) {
                 // Keep the BEST status among the transports sharing a method identity, and the
                 // missing-unlock detail of that best transport (its requirements are the mildest).
@@ -966,8 +979,7 @@ import static gps.MethodAvailability.*;
     private String missingLevelsDetail(Transport transport) {
         int[] required = transport.getSkillLevels();
         List<String> missing = new ArrayList<>();
-        boolean seasonal = leagueModeState.isSeasonal();
-        for (int i = nextMissingLevel(required, 0, seasonal); i >= 0; i = nextMissingLevel(required, i + 1, seasonal)) {
+        for (int i = nextMissingLevel(transport, 0); i >= 0; i = nextMissingLevel(transport, i + 1)) {
             String name = i < SKILLS.length ? SKILLS[i].getName()
                 : i == SKILLS.length ? "total level" : i == SKILLS.length + 1 ? "combat level" : "quest points";
             missing.add(required[i] + " " + name);
@@ -976,6 +988,7 @@ import static gps.MethodAvailability.*;
     }
 
     private String missingQuestsDetail(Transport transport, List<String> networkQuests) {
+        if ("Nightmare Zone Minigame Teleport".equals(transport.getDisplayInfo())) return "Complete five eligible Nightmare Zone quests.";
         var missing = new LinkedHashSet<>(networkQuests);
         for (var quest : transport.getQuests()) if (!questFinished(quest)) missing.add(quest.getName());
         return missing.isEmpty() ? null : "Requires quest: " + String.join(", ", missing);
@@ -1117,7 +1130,7 @@ import static gps.MethodAvailability.*;
             // identical results).
             extras = new ArrayList<>(extraTransports.size());
             for (var transport : extraTransports) {
-                if ((HostedHouse.isRoute(transport) || (passesCatalogGates(transport) && worldLock(transport) == null))
+                if (!respawnMismatch(transport) && (HostedHouse.isRoute(transport) || (passesCatalogGates(transport) && worldLock(transport) == null))
                     && useTransport(transport) && !excluded.contains(transport.method())) extras.add(transport);
             }
         }
@@ -1175,7 +1188,7 @@ import static gps.MethodAvailability.*;
         return all.toArray(new Transport[0]);
     }
 
-    static void remapPohDestinations(Map<Integer, Set<Transport>> transports) {
+    private static void remapPohDestinations(Map<Integer, Set<Transport>> transports) {
         int pohLanding = PlayerOwnedHouse.LANDING;
         for (var transportSet : transports.values()) {
             for (var transport : transportSet) {
@@ -1210,6 +1223,8 @@ import static gps.MethodAvailability.*;
     private boolean questFinished(Quest quest) { return QuestState.FINISHED.equals(getQuestState(quest)); }
 
     private boolean completedQuests(Transport transport) {
+        if ("Nightmare Zone Minigame Teleport".equals(transport.getDisplayInfo()))
+            return DREAM_QUESTS.stream().filter(this::questFinished).limit(5).count() == 5;
         for (var quest : transport.getQuests()) {
             if (questStates.get(quest) != QuestState.FINISHED) return false;
         }
@@ -1309,6 +1324,7 @@ import static gps.MethodAvailability.*;
     /** The first world-state restriction on a personal route, shared by routing and its catalog explanation. */
     private String worldLock(Transport transport) {
         TransportType type = transport.getType();
+        if (lassarRingNeedsSpace && transport.hasVarbit(VarbitID.DT2_LASSAR_TELEPORT)) return "lock.lassarRing";
         if (boatTeleportLocked(transport)) return !useSailing ? "lock.sailingOff" : !boatSeen ? "lock.noBoat" : "lock.boatElsewhere";
         if (type == SAILING && !useSailing) return "lock.sailingOff";
         if (type == TELEPORTATION_PORTAL_POH) {
@@ -1340,6 +1356,11 @@ import static gps.MethodAvailability.*;
     private boolean boatTeleportLocked(Transport transport) {
         return transport.getDisplayInfo() != null && transport.getDisplayInfo().startsWith("Teleport to Boat")
             && (!useSailing || boatFocusByMooring.getOrDefault(transport.getDestination(), 0) < 2);
+    }
+
+    private boolean respawnMismatch(Transport row) {
+        if (!row.hasDisplayInfo("Respawn") && !row.hasDisplayInfo("Ring of returning (")) return false;
+        return selectedRespawn == null || !row.getDisplayInfo().endsWith("(" + selectedRespawn + ")");
     }
 
     private boolean fossilLocked(Transport transport) {
@@ -1380,7 +1401,8 @@ import static gps.MethodAvailability.*;
             Map<Integer, String> names = new HashMap<>();
             for (var transport : allTransports) {
                 Integer id = TELEPORTATION_PORTAL_POH.equals(transport.getType()) && !isNexusRow(transport) && !HostedHouse.isRoute(transport) ? transport.objectId() : null;
-                if (id != null && transport.getDisplayInfo() != null) names.put(id, transport.getDisplayInfo());
+                if (id != null && transport.getDisplayInfo() != null)
+                    names.put(id, transport.hasDisplayInfo("Respawn Portal (") ? "Respawn Portal" : transport.getDisplayInfo());
             }
             pohPortalNames = Collections.unmodifiableMap(names);
         }
@@ -1398,26 +1420,32 @@ import static gps.MethodAvailability.*;
      * the boosted level the last refresh read: only then does the usable set change. False before
      * the first refresh (the login flood of stat events has nothing to compare against).
      */
-    public boolean levelGateCrossed(Skill skill, int newLevel) {
-        int old = boostedSkillLevelsAndMore[skill.ordinal()];
-        if (old == 0 || old == newLevel) return false;
-        int low = Math.min(old, newLevel), high = Math.max(old, newLevel);
-        for (var transport : allTransports) {
-            int[] levels = transport.getSkillLevels();
-            if (levels != null && levels.length > skill.ordinal() && levels[skill.ordinal()] > low && levels[skill.ordinal()] <= high)
-                return true;
+    public boolean levelGateCrossed(Skill skill, int boosted, int base) {
+        int i = skill.ordinal();
+        if (boostedSkillLevelsAndMore[i] == boosted && baseLevels[i] == base) return false;
+        for (var row : allTransports) {
+            boolean minigame = row.getType() == TELEPORTATION_MINIGAME;
+            int old = minigame ? baseLevels[i] : boostedSkillLevelsAndMore[i];
+            int current = minigame ? base : boosted;
+            int gate = row.getSkillLevels()[i];
+            if (old > 0 && (old < gate) != (current < gate)) return true;
         }
         return false;
     }
 
     private boolean hasRequiredLevels(Transport transport) {
-        return nextMissingLevel(transport.getSkillLevels(), 0, leagueModeState.isSeasonal()) < 0;
+        return nextMissingLevel(transport, 0) < 0;
     }
 
     // Seasonal transport requirements skip total level because some skills are unavailable.
-    private int nextMissingLevel(int[] required, int start, boolean skipTotal) {
+    private int nextMissingLevel(Transport transport, int start) {
+        return nextMissingLevel(transport.getSkillLevels(), start, leagueModeState.isSeasonal(), transport.getType() == TELEPORTATION_MINIGAME);
+    }
+
+    private int nextMissingLevel(int[] required, int start, boolean skipTotal, boolean minigame) {
         for (int i = start; i < required.length && i < boostedSkillLevelsAndMore.length; i++)
-            if ((!skipTotal || i != SKILLS.length) && boostedSkillLevelsAndMore[i] < required[i]) return i;
+            if ((!skipTotal || i != SKILLS.length)
+                && (minigame && i < SKILLS.length ? baseLevels[i] : boostedSkillLevelsAndMore[i]) < required[i]) return i;
         return -1;
     }
 
@@ -1497,9 +1525,9 @@ import static gps.MethodAvailability.*;
      * Calculates the combat level of the player
      */
     private int getCombatLevel() {
-        return computeCombatLevel(client.getRealSkillLevel(Skill.ATTACK), client.getRealSkillLevel(Skill.STRENGTH),
-            client.getRealSkillLevel(Skill.DEFENCE), client.getRealSkillLevel(Skill.HITPOINTS), client.getRealSkillLevel(Skill.MAGIC),
-            client.getRealSkillLevel(Skill.RANGED), client.getRealSkillLevel(Skill.PRAYER));
+        return computeCombatLevel(baseLevels[Skill.ATTACK.ordinal()], baseLevels[Skill.STRENGTH.ordinal()],
+            baseLevels[Skill.DEFENCE.ordinal()], baseLevels[Skill.HITPOINTS.ordinal()], baseLevels[Skill.MAGIC.ordinal()],
+            baseLevels[Skill.RANGED.ordinal()], baseLevels[Skill.PRAYER.ordinal()]);
     }
 
 }

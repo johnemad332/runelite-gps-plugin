@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 import gps.transport.parser.VarCheckType;
 import gps.transport.parser.VarRequirement;
+import static gps.transport.parser.VarRequirement.VarType.VARPLAYER;
 
 public class TransportVarPlayerTest
 {
@@ -16,7 +17,7 @@ public class TransportVarPlayerTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(1, 5);
-		VarRequirement v = VarRequirement.varPlayer(1, 5, VarCheckType.EQUAL);
+		VarRequirement v = new VarRequirement(VARPLAYER, 1, 5, VarCheckType.EQUAL);
 		assertTrue(v.check(values));
 		values.put(1, 4);
 		assertFalse(v.check(values));
@@ -27,7 +28,7 @@ public class TransportVarPlayerTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(2, 10);
-		VarRequirement v = VarRequirement.varPlayer(2, 5, VarCheckType.GREATER);
+		VarRequirement v = new VarRequirement(VARPLAYER, 2, 5, VarCheckType.GREATER);
 		assertTrue(v.check(values));
 		values.put(2, 5);
 		assertFalse(v.check(values));
@@ -38,7 +39,7 @@ public class TransportVarPlayerTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(3, 3);
-		VarRequirement v = VarRequirement.varPlayer(3, 5, VarCheckType.SMALLER);
+		VarRequirement v = new VarRequirement(VARPLAYER, 3, 5, VarCheckType.SMALLER);
 		assertTrue(v.check(values));
 		values.put(3, 5);
 		assertFalse(v.check(values));
@@ -49,9 +50,9 @@ public class TransportVarPlayerTest
 	{
 		Map<Integer, Integer> values = new HashMap<>();
 		values.put(4, 0b1010);
-		VarRequirement v = VarRequirement.varPlayer(4, 0b0010, VarCheckType.BIT_SET);
+		VarRequirement v = new VarRequirement(VARPLAYER, 4, 0b0010, VarCheckType.BIT_SET);
 		assertTrue(v.check(values));
-		v = VarRequirement.varPlayer(4, 0b0100, VarCheckType.BIT_SET);
+		v = new VarRequirement(VARPLAYER, 4, 0b0100, VarCheckType.BIT_SET);
 		assertFalse(v.check(values));
 	}
 
@@ -62,7 +63,7 @@ public class TransportVarPlayerTest
 		long nowMinutes = System.currentTimeMillis() / 60000;
 		values.put(5, (int) (nowMinutes - 10));
 
-		VarRequirement v = VarRequirement.varPlayer(5, 5, VarCheckType.COOLDOWN_MINUTES);
+		VarRequirement v = new VarRequirement(VARPLAYER, 5, 5, VarCheckType.COOLDOWN_MINUTES);
 		assertTrue(v.check(values));
 
 		values.put(5, (int) (nowMinutes - 5));

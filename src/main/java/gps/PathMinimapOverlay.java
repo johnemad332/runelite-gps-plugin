@@ -38,7 +38,6 @@ public class PathMinimapOverlay extends GpsOverlay {
 
         List<PathStep> pathPoints = plugin.getDisplayPath();
         Color pathColor = plugin.getPathColor();
-        var doneColor = new Color(0x808080);
         // Same tri-state colouring as the scene: grey for the covered stretch, blocked colour past
         // the first un-crossed obstacle, normal in between.
         int progress = plugin.displayedRouteProgress();
@@ -47,7 +46,7 @@ public class PathMinimapOverlay extends GpsOverlay {
             int pathPoint = pathPoints.get(i).getPackedPosition();
             if (pathPoint == HostedHouse.LANDING || WorldPointUtil.unpackWorldPlane(pathPoint) != client.getTopLevelWorldView().getPlane()) continue;
 
-            Color color = i <= progress ? doneColor : (i >= blockedFrom ? plugin.display().colourPathBlocked : pathColor);
+            Color color = i <= progress ? Color.GRAY : (i >= blockedFrom ? plugin.display().colourPathBlocked : pathColor);
             drawOnMinimap(graphics, pathPoint, color);
         }
         for (int target : plugin.getPathTargets()) {

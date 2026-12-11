@@ -1,6 +1,7 @@
 package gps;
 
-import java.util.regex.*;
+import static gps.TravelMessage.*;
+
 import net.runelite.api.*;
 import net.runelite.client.config.*;
 
@@ -13,20 +14,17 @@ import net.runelite.client.config.*;
  */
 final class CanoeAxeStorage {
     static final String CONFIG_KEY = "canoeAxeStored";
-    private static final Pattern STORED = Pattern.compile("^You (store|leave) your .*axe (at|with) the canoe station");
-    private static final Pattern WITHDRAWN = Pattern.compile("^You (withdraw|take|retrieve) your .*axe .*(from|back from) the canoe station");
 
     /** TRUE when the line says an axe was stored, FALSE when withdrawn, null for any other line. */
     static Boolean parse(String message) {
-        if (STORED.matcher(message).find()) return Boolean.TRUE;
-        if (WITHDRAWN.matcher(message).find()) return Boolean.FALSE;
+        if (AXE_STORED.matcher(message).find()) return Boolean.TRUE;
+        if (AXE_WITHDRAWN.matcher(message).find()) return Boolean.FALSE;
         return null;
     }
 
     /** Flips the flag from a game line (the game and dialog channels carry these). */
     static void track(ChatMessageType type, String message, ConfigManager configManager, String configGroup) {
-        if (type != ChatMessageType.GAMEMESSAGE && type != ChatMessageType.SPAM && type != ChatMessageType.MESBOX)
-            return;
+        if (!storageChannel(type)) return;
         Boolean stored = parse(message);
         if (stored != null) configManager.setConfiguration(configGroup, CONFIG_KEY, stored);
     }

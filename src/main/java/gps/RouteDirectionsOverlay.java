@@ -20,6 +20,7 @@ import net.runelite.client.ui.overlay.components.*;
 import static gps.WorldPointUtil.*;
 import static net.runelite.client.ui.FontManager.*;
 import static net.runelite.client.util.ColorUtil.colorWithAlpha;
+import static net.runelite.client.util.ColorUtil.colorLerp;
 import static java.lang.Math.*;
 
 /**
@@ -37,12 +38,10 @@ public class RouteDirectionsOverlay extends OverlayPanel {
     // Leave room for panel insets and the text shadow.
     private static final int PANEL_PADDING = 18;
 
-    private static final Color DONE = new Color(0x808080);
     // The overlay's accent tone (map-app navigation blue by default, user-configurable): the
     // active step, header pin, divider rule and ETA badge. The lighter "about to end" shade and
     // the badge's border are derived from it each frame.
     private Color accent = new Color(0x4C8BF5);
-    private Color accentEnding = lighten(accent, 0.35f);
     private static final Color NEXT = Color.WHITE;
     private static final Color UPCOMING = new Color(0xB4B4B4);
     private static final Color OFF_ROUTE = new Color(0xFF4C4C);
@@ -120,17 +119,17 @@ public class RouteDirectionsOverlay extends OverlayPanel {
     }
 
     @Override public Dimension render(Graphics2D graphics) {
-        if (!plugin.display().showDirections) return null;
+        OverlaySettings display = plugin.display();
+        if (!display.showDirections) return null;
         // Override RuneLite's overlay transparency on request: the base OverlayPanel only
         // substitutes the user's preferred colour when the panel still has the STANDARD
         // background, so setting our own (and restoring STANDARD when the override is off)
         // overrides or yields cleanly. The transparency spinner picks how see-through: the
         // standard colour's tone with 100% = fully invisible, 0% = solid. Every text row draws
         // with a shadow, so the panel stays readable on bare game background.
-        panelComponent.setBackgroundColor(plugin.display().overrideOverlayTransparency
-            ? overriddenBackground(plugin.display().overlayTransparency) : ComponentConstants.STANDARD_BACKGROUND_COLOR);
-        accent = plugin.display().colourOverlayAccent;
-        accentEnding = lighten(accent, 0.35f);
+        panelComponent.setBackgroundColor(display.overrideOverlayTransparency
+            ? overriddenBackground(display.overlayTransparency) : ComponentConstants.STANDARD_BACKGROUND_COLOR);
+        accent = display.colourOverlayAccent;
         refreshFonts();
         long now = System.currentTimeMillis();
         RouteOption route = plugin.getDisplayedRoute();
@@ -186,9 +185,9 @@ public class RouteDirectionsOverlay extends OverlayPanel {
         // the current step and what follows, capped.
         int windowStart = max(0, current - 1);
         if (windowStart > 0)
-            lines.add(new Line("✓ " + windowStart + (windowStart == 1 ? " step done" : " steps done"), fontOther, DONE));
+            lines.add(new Line("✓ " + windowStart + (windowStart == 1 ? " step done" : " steps done"), fontOther, Color.GRAY));
         // The line budget is the player's ("Steps shown"): a long route folds into "… N more".
-        int maxLines = plugin.display().directionsSteps;
+        int maxLines = display.directionsSteps;
         int shown = 0;
         int i = windowStart;
         for (; i < steps.size() && shown < maxLines; i++, shown++) {
@@ -199,11 +198,11 @@ public class RouteDirectionsOverlay extends OverlayPanel {
             Font font;
             if (i < current) {
                 text = "✓ " + text;
-                colour = DONE;
+                colour = Color.GRAY;
                 font = fontOther;
             }
             else if (i == current) {
-                colour = nearEnd(step) ? accentEnding : accent;
+                colour = nearEnd(step) ? colorLerp(new Color(accent.getRGB()), Color.WHITE, 0.35) : accent;
                 font = fontCurrent;
             }
             else if (i == current + 1) {
@@ -222,7 +221,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
                 shown++;
             }
         }
-        if (i < steps.size()) lines.add(new Line("… " + (steps.size() - i) + " more", fontOther, DONE));
+        if (i < steps.size()) lines.add(new Line("… " + (steps.size() - i) + " more", fontOther, Color.GRAY));
 
         return renderPanel(graphics, arrivalDestination, "ETA: " + RouteDirections.formatTicks(liveRemainingTicks), lines);
     }
@@ -254,14 +253,9 @@ public class RouteDirectionsOverlay extends OverlayPanel {
         LineComponent heading = header ? LineComponent.builder().left(" ").leftFont(fontCurrent).build() : null;
         if (header) panelComponent.getChildren().add(heading);
         for (var line : lines) {
-            if (line.centred) {
-                // Reserve the row with a spacer in the same font; the text itself is drawn
-                // centred over the panel afterwards.
-                panelComponent.getChildren().add(LineComponent.builder().left(" ").leftFont(line.font).build());
-                continue;
-            }
-            panelComponent.getChildren().add(LineComponent.builder()
-                .left(ellipsize(graphics, line.font, line.left, bodyWidth - PANEL_PADDING))
+            // Centred rows reserve one line; their text is positioned after the panel is sized.
+            String body = line.centred ? " " : ellipsize(graphics, line.font, line.left, bodyWidth - PANEL_PADDING);
+            panelComponent.getChildren().add(LineComponent.builder().left(body)
                 .leftColor(line.colour).leftFont(line.font).build());
         }
 
@@ -343,13 +337,6 @@ public class RouteDirectionsOverlay extends OverlayPanel {
             return new Font[]{base.deriveFont(base.getStyle() | Font.BOLD), base, base};
         }
         return new Font[]{getRunescapeBoldFont(), getRunescapeFont(), getRunescapeSmallFont()};
-    }
-
-    /** Blends a colour toward white — the derived "about to end" shade of the accent. */
-    private static Color lighten(Color colour, float factor) {
-        return new Color(colour.getRed() + round((255 - colour.getRed()) * factor),
-            colour.getGreen() + round((255 - colour.getGreen()) * factor),
-            colour.getBlue() + round((255 - colour.getBlue()) * factor));
     }
 
     /**
@@ -480,9 +467,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
      */
     private boolean nearEnd(Step step) {
         int span = step.getEndIndex() - step.getStartIndex();
-        if (span < 8) return false;
-        int remaining = step.getEndIndex() - reachedIndex;
-        return remaining <= max(3, span / 5);
+        return span >= 8 && step.getEndIndex() - reachedIndex <= max(3, span / 5);
     }
 
     /**
@@ -491,20 +476,17 @@ public class RouteDirectionsOverlay extends OverlayPanel {
      * and the panel width a few pixels every beat, which reads as jitter, not progress.
      */
     private Dimension renderFinding(Graphics2D graphics) {
-        List<Line> lines = new ArrayList<>();
-        lines.add(new Line(" ", fontOther, UPCOMING));
-        lines.add(new Line("Finding the best route...", fontCurrent, NEXT, true));
-        lines.add(new Line(" ", fontOther, NEXT, true));
-        return renderPanel(graphics, plugin.getDestinationLine(), null, lines);
+        return renderPanel(graphics, plugin.getDestinationLine(), null, List.of(
+            new Line(" ", fontOther, UPCOMING), new Line("Finding the best route...", fontCurrent, NEXT, true),
+            new Line(" ", fontOther, NEXT, true)));
     }
 
     /** Shows the saved destination and the total elapsed journey time until dismissed. */
     private Dimension renderArrival(Graphics2D graphics) {
-        List<Line> lines = new ArrayList<>();
-        lines.add(new Line("Arrived!", fontCurrent, ARRIVED, true));
-        lines.add(new Line("in " + RouteDirections.formatDuration((int) (arrivalElapsedMillis / 1000)), fontNext, NEXT, true));
-        lines.add(new Line("(click to dismiss)", fontOther, DONE, true));
-        return renderPanel(graphics, arrivalDestination, null, lines);
+        return renderPanel(graphics, arrivalDestination, null, List.of(
+            new Line("Arrived!", fontCurrent, ARRIVED, true),
+            new Line("in " + RouteDirections.formatDuration((int) (arrivalElapsedMillis / 1000)), fontNext, NEXT, true),
+            new Line("(click to dismiss)", fontOther, Color.GRAY, true)));
     }
 
     private List<Line> pickupLines(List<String> pickups) {
@@ -588,9 +570,8 @@ public class RouteDirectionsOverlay extends OverlayPanel {
         // Speed alone cannot see a slow boat: 2 tiles/tick equals running speed, so the
         // vehicle threshold never trips aboard and the ETA froze (field report at sea). The
         // boarded varbit says it plainly.
-        boolean riding = speedTilesPerSecond > VEHICLE_TILES_PER_SECOND || aboard();
-
-        if (riding) {
+        boolean onBoat = aboard();
+        if (onBoat || speedTilesPerSecond > VEHICLE_TILES_PER_SECOND) {
             // Mid-transport: interpolate through the ride geometrically. Distance to the landing
             // tile over the full hop length gives the fraction completed; the ETA becomes the
             // remainder of the ride plus everything after it. Progress itself (step completion)
@@ -603,7 +584,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
             // leg forever, freezing the list at "Walk" and never stamping the arrival. The
             // sail step whose cached track passes nearest the boat is the active one; being
             // aboard also means everything before its departure node is done.
-            if (aboard()) {
+            if (onBoat) {
                 Step sail = activeSailRide(route, steps, playerPacked);
                 if (sail != null) {
                     ride = sail;
@@ -635,17 +616,11 @@ public class RouteDirectionsOverlay extends OverlayPanel {
                     // Last FEW waypoints, not the literal last: waypoints are decimated
                     // (every 3rd tile) and the hull parks short of the pin.
                     if (nearest >= track.length - 3) finishSail(ride);
-                    else {
-                        double completed = nearest / (double) (track.length - 1);
-                        liveRemainingTicks = remainingTicksAt[ride.getEndIndex()] + rideTicks(ride) * (1 - completed);
-                    }
+                    else updateRideEta(ride, 1 - nearest / (double) (track.length - 1));
                 }
                 else if (unpackWorldPlane(destination) == playerPlane) {
                     double total = distanceBetween(origin, destination);
-                    if (total > 4) {
-                        double completed = min(1, 1 - distanceBetween(playerPacked, destination) / total);
-                        liveRemainingTicks = remainingTicksAt[ride.getEndIndex()] + rideTicks(ride) * (1 - max(0, completed));
-                    }
+                    if (total > 4) updateRideEta(ride, min(1, distanceBetween(playerPacked, destination) / total));
                 }
             }
             return;
@@ -787,11 +762,12 @@ public class RouteDirectionsOverlay extends OverlayPanel {
     private boolean aboard() { return client.getVarbitValue(VarbitID.SAILING_BOARDED_BOAT) != 0; }
 
     /** A ride's duration as the ETA table sees it, so mid-ride interpolation stays on the same line. */
-    private double rideTicks(Step ride) {
+    private void updateRideEta(Step ride, double remaining) {
         int start = ride.startIn(remainingTicksAt.length);
         int end = ride.endIn(remainingTicksAt.length, start);
-        if (progressRoute.sailingJumpDepartures().contains(start)) return ride.getTicks();
-        return max(0, remainingTicksAt[start] - remainingTicksAt[end] - progressRoute.getPath().get(end).getWaitTicks());
+        double duration = progressRoute.sailingJumpDepartures().contains(start) ? ride.getTicks()
+            : max(0, remainingTicksAt[start] - remainingTicksAt[end] - progressRoute.getPath().get(end).getWaitTicks());
+        liveRemainingTicks = remainingTicksAt[end] + duration * remaining;
     }
 
     static double[] buildRemainingTicks(RouteOption route, List<Step> steps) {

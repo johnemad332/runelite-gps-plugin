@@ -1,0 +1,23 @@
+# RuneLite Bookofscrolls.TELEPORTSCROLL_ widget and BOOKOFSCROLLS_ count for each route.
+# Watson stores the low eight bits here and the remaining bits in WATSON_HIGHBITS.
+Display info	Component	Varbit	Gameval name
+Master scroll book: Nardah teleport	39124997	5672	NARDAH
+Master scroll book: Digsite teleport	39125001	5673	DIGSITE
+Master scroll book: Feldip hills teleport	39125005	5674	FELDIP
+Master scroll book: Lunar isle teleport	39125009	5675	LUNARISLE
+Master scroll book: Mort'ton teleport	39125013	5676	MORTTON
+Master scroll book: Pest control teleport	39125017	5677	PESTCONTROL
+Master scroll book: Piscatoris teleport	39125021	5678	PISCATORIS
+Master scroll book: Tai bwo wannai teleport	39125025	5679	TAIBWO
+Master scroll book: Iorwerth camp teleport	39125029	5680	ELF
+Master scroll book: Mos le'harmless teleport	39125033	5681	MOSLES
+Master scroll book: Lumberyard teleport	39125037	5682	LUMBERYARD
+Master scroll book: Zul-andra teleport	39125041	5683	ZULANDRA
+Master scroll book: Key master teleport	39125048	5684	CERBERUS
+Master scroll book: Revenant cave teleport	39125049	6056	REVENANTS
+Master scroll book: Watson teleport	39125050	8253	WATSON
+Master scroll book: Guthixian temple teleport	39125054	10967	GUTHIXIAN_TEMPLE
+Master scroll book: Spider cave teleport	39125055	10995	SPIDERCAVE
+Master scroll book: Colossal wyrm teleport scroll	39125065	11029	COLOSSAL_WYRM
+Master scroll book: Chasm teleport scroll	39125066	16238	CHASMOFFIRE
+Master scroll book: Ardeaglais teleport	39125067	15749	ARDEAGLAIS

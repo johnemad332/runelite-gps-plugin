@@ -1,0 +1,17 @@
+# No Minigame Teleport during these activities. Each rectangle is on one plane in one 64-tile map square.
+# Wiki: Minigame Teleport / Teleportation spells. Region geometry: game rev 243 / OpenRS2 cache 2796.
+zone	x	y	sizeX	sizeY	plane
+# Region 13384 is the isolated Emir's Arena fight template. The spectator telescopes and portals are upstairs.
+Emir's Arena fight	3345	4636	34	21	0
+# Upstairs staging-area exit stairs 44926/44927 and supplies 44928; the hospital, bank and lobby are on plane 0.
+Emir's Arena staging	3360	3271	15	9	1
+# Pest Control battlefield: gates 14233/14235; the landers, shops, bank and port are on the adjacent island.
+Pest Control battlefield	2626	2561	61	57	0
+# Castle Wars underground; exits 4389 and 4390. The public Castle Wars bank and lobby are on the surface.
+Castle Wars underground	2368	9472	64	64	0
+Castle Wars underground	2368	9472	64	64	1
+# Dedicated alternative battlefield template, including its two flag towers and spawn ladders 6280/6281.
+Castle Wars battlefield	2816	6016	64	64	0
+Castle Wars battlefield	2816	6016	64	64	1
+Castle Wars battlefield	2816	6016	64	64	2
+Castle Wars battlefield	2816	6016	64	64	3

@@ -113,6 +113,7 @@ public final class PohScanner {
         switch (exit.getType()) {
             case TELEPORTATION_PORTAL_POH:
                 if (exit.getObjectInfo().contains("Portal Nexus")) return variants("NEXUS")::contains;
+                if (exit.hasDisplayInfo("Respawn Portal (")) return id -> "Respawn Portal".equals(portals.get(id));
                 return id -> {
                     String name = portals.get(id);
                     return name != null && (exit.getOrigin() == HostedHouse.LANDING ? HostedHouse.PREFIX + name : name).equals(exit.getDisplayInfo());

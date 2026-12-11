@@ -181,7 +181,7 @@ public class HostedHouseRoutingTest {
 		routes = base.copyForPlanning();
 		set(true, true, "NONE,portal:29346,portal:60798", 9, 40);
 		assertFalse(reaches("Kharyrll"));
-		assertFalse(reaches("Respawn"));
+		assertTrue(reaches("Respawn (Lumbridge)")); // Prifddinas is impossible before Song of the Elves.
 		when(client.getVarbitValue(668)).thenReturn(1);
 		routes.refresh();
 		assertTrue(reaches("Respawn (Falador)"));

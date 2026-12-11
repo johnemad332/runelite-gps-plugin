@@ -1,6 +1,7 @@
 package gps.transport.requirement;
 
 import java.util.*;
+import java.util.function.Function;
 
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -13,19 +14,6 @@ import lombok.Getter;
     private final List<ItemRequirement> requirements;
 
     public TransportItems(List<ItemRequirement> requirements) { this.requirements = List.copyOf(requirements); }
-
-    /**
-     * Creates TransportItems from legacy array format for backwards compatibility.
-     */
-    public TransportItems(int[][] items, int[][] staves, int[][] offhands, int[] quantities) {
-        List<ItemRequirement> reqs = new ArrayList<>();
-        for (int i = 0; i < items.length; i++) {
-            reqs.add(new ItemRequirement(items[i], staves != null && i < staves.length ? staves[i] : new int[0],
-                offhands != null && i < offhands.length ? offhands[i] : new int[0],
-                quantities[i]));
-        }
-        this.requirements = Collections.unmodifiableList(reqs);
-    }
 
     /** A single real item must be absent from the character. Slot groups and rune substitutes use other rules. */
     public boolean requiresAbsentItem() {
@@ -53,24 +41,12 @@ import lombok.Getter;
      */
     public int size() { return requirements.size(); }
 
-    // Array views of the requirements, as the transport gating and the item index read them.
-    public int[][] getItems() {
-        return requirements.stream().map(ItemRequirement::getItemIds).toArray(int[][]::new);
-    }
-
-    public int[][] getStaves() {
-        return requirements.stream().map(ItemRequirement::getStaffIds).toArray(int[][]::new);
-    }
-
-    public int[][] getOffhands() {
-        return requirements.stream().map(ItemRequirement::getOffhandIds).toArray(int[][]::new);
-    }
-
-    public int[] getQuantities() {
-        return requirements.stream().mapToInt(ItemRequirement::getQuantity).toArray();
+    private Object[] column(Function<ItemRequirement, ?> value) {
+        return requirements.stream().map(value).toArray();
     }
 
     @Override public String toString() {
-        return Arrays.deepToString(new Object[]{getItems(), getStaves(), getOffhands(), getQuantities()});
+        return Arrays.deepToString(new Object[]{column(ItemRequirement::getItemIds), column(ItemRequirement::getStaffIds),
+            column(ItemRequirement::getOffhandIds), column(ItemRequirement::getQuantity)});
     }
 }

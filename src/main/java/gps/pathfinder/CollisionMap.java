@@ -156,11 +156,12 @@ import static gps.WorldPointUtil.unpackWorldY;
         // Global teleports are only considered from an abstract node, so each
         // wilderness/bank state expands them once. Water nodes may be barred from expanding
         // it entirely (abandonment forbidden: no casting from the helm; land nodes fine).
-        AbstractNodeKind abstractKind = AbstractNodeKind.fromWildernessLevel(wildernessLevel);
+        boolean noMinigame = AbstractNodeKind.blocksMinigame(packedPosition);
+        AbstractNodeKind abstractKind = noMinigame ? AbstractNodeKind.NO_MINIGAME_TELEPORTS : AbstractNodeKind.fromWildernessLevel(wildernessLevel);
         if (!visited.abstractSettled(abstractKind, node, graph) && !config.teleportsBlockedAt(packedPosition)) {
             // Different timer histories can now reopen a previously explored wilderness bucket.
             // Restrict that departure to the current tile's real wilderness level.
-            AbstractNodeKind actual = AbstractNodeKind.fromWildernessLevel(WildernessChecker.level(packedPosition));
+            AbstractNodeKind actual = noMinigame ? abstractKind : AbstractNodeKind.fromWildernessLevel(WildernessChecker.level(packedPosition));
             if (actual == abstractKind || !visited.abstractSettled(actual, node, graph))
                 neighbors.add(graph.createAbstract(actual, node, bankVisited, 0));
         }
@@ -214,10 +215,11 @@ import static gps.WorldPointUtil.unpackWorldY;
         neighbors.clear();
         int sourceTile = graph.getClosestTilePosition(node);
         boolean bankVisited = graph.bankVisited(node);
-        int maxWildernessLevel = graph.abstractKind(node).maxWildernessLevel();
+        AbstractNodeKind kind = graph.abstractKind(node);
         for (var transport : config.getUsableTeleports(bankVisited)) {
             if (visited.get(transport.getDestination(), bankVisited)) continue;
-            if (!transport.isUsableAtWildernessLevel(maxWildernessLevel)) continue;
+            if (!transport.isUsableAtWildernessLevel(kind.maxWildernessLevel())) continue;
+            if (kind == AbstractNodeKind.NO_MINIGAME_TELEPORTS && transport.getType() == TransportType.TELEPORTATION_MINIGAME) continue;
             if (config.avoidWilderness(sourceTile, transport.getDestination(), targetInWilderness)) continue;
             neighbors.add(graph.createTransport(transport, node, config.getAdditionalTransportCost(transport), bankVisited,
                 graph.timed ? TravelCooldowns.timer(transport) : null));

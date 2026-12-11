@@ -51,6 +51,8 @@ Transport and world data	gps/PlayerOwnedHouse.java
 Transport and world data	gps/PohDetectionService.java
 Transport and world data	gps/PohScanner.java
 Transport and world data	gps/CheckedCharges.java
+Transport and world data	gps/RespawnPoint.java
+Transport and world data	gps/TravelMessage.java
 Transport and world data	gps/FossilTravel.java
 Transport and world data	gps/HostedHouse.java
 Transport and world data	gps/HostedHouseVisit.java

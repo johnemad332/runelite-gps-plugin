@@ -191,7 +191,7 @@ public class ShortestPathPlugin extends Plugin {
                 setDestination(destination.start(), new HashSet<>(destination.targets()));
             recomputeAlternatives();
         });
-        if (GameState.LOGGED_IN.equals(client.getGameState())) clientThread.invokeLater(pathfinderConfig::refresh);
+        if (isLoggedIn()) clientThread.invokeLater(pathfinderConfig::refresh);
 
         overlayManager.add(pathOverlay);
         overlayManager.add(pathMinimapOverlay);
@@ -207,11 +207,11 @@ public class ShortestPathPlugin extends Plugin {
         altPanel = new ShortestPathPanel(this);
         sidebar = new SidebarButton(clientToolbar, NavigationButton.builder().tooltip("GPS").icon(RouteIcons.gpsPin()).priority(70)
             .panel(altPanel).build());
-        sidebar.show(GameState.LOGGED_IN.equals(client.getGameState()));
+        sidebar.show(isLoggedIn());
 
         // Populate the teleport-methods catalog so it's visible before any target is set, and check
         // whether the bank contents are already known this session.
-        if (GameState.LOGGED_IN.equals(client.getGameState())) {
+        if (isLoggedIn()) {
             clientThread.invokeLater(() -> {
                 bankSnapshots.bankOpened(client.getItemContainer(InventoryID.BANK), BankSnapshotService.isOpen(client));
                 // Anything not visible live right now (bank, spirit trees, house furniture) falls
@@ -393,7 +393,7 @@ public class ShortestPathPlugin extends Plugin {
             if (config.rememberBank())
                 // Turned on with the bank already seen this session: save it right away, so the
                 // benefit does not depend on opening the bank again before logging out.
-                bankSnapshots.rememberNow(client.getGameState() == GameState.LOGGED_IN);
+                bankSnapshots.rememberNow(isLoggedIn());
             else if (bankSnapshots.forgetStored())
                 // Turned off: the stored snapshot is gone, and so is this session's knowledge
                 // when it came from the snapshot rather than the bank being opened.
@@ -423,15 +423,17 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     @Subscribe public void onGameStateChanged(GameStateChanged event) {
-        sidebar.onGameState(event.getGameState());
-        if (event.getGameState() != GameState.LOADING && event.getGameState() != GameState.LOGGED_IN) {
+        GameState state = event.getGameState();
+        sidebar.onGameState(state);
+        if (state != GameState.LOADING && state != GameState.LOGGED_IN) {
             charges.reset();
+            if (pathfinderConfig != null) pathfinderConfig.setConfirmedRespawn(null);
             forgetHouseEntry();
         }
 
         // Scene rebuild: the spawn-evidence set belongs to the old scene (LOADING fires before the
         // new scene's object spawns), and the once-per-scene chunk-dump log re-arms.
-        if (GameState.LOADING.equals(event.getGameState())) {
+        if (state == GameState.LOADING) {
             pohDetection.onSceneLoading();
             if (hostVisit.kind() != Kind.OUTSIDE) hostVisit.leave();
         }
@@ -440,24 +442,16 @@ public class ShortestPathPlugin extends Plugin {
         // forget everything this session detected about the character — bank, planted spirit trees,
         // house scan — so a different character logging in next doesn't inherit it. The right
         // character's snapshots are restored at the next login.
-        if (GameState.LOGIN_SCREEN.equals(event.getGameState()) && pathfinderConfig != null) {
-            bankSnapshots.forget();
-            destination.forgetCharacterTrip();
-            spiritTrees.reset();
-            fossilTravel.reset();
-            pathfinderConfig.setFossilUnlocks(0);
-            pohDetection.reset();
+        if (state == GameState.LOGIN_SCREEN && pathfinderConfig != null) {
+            forgetCharacterTravel();
             applyPohPortalScan(false);
-            boatBannerService.reset();
         }
 
-        if (pathfinderConfig == null || !GameState.LOGGING_IN.equals(lastLastGameState)
-            || !GameState.LOADING.equals(lastLastGameState = lastGameState)
-            || !GameState.LOGGED_IN.equals(lastGameState = event.getGameState())) {
-            lastLastGameState = lastGameState;
-            lastGameState = event.getGameState();
-            return;
-        }
+        boolean justLoggedIn = lastLastGameState == GameState.LOGGING_IN && lastGameState == GameState.LOADING
+            && state == GameState.LOGGED_IN;
+        lastLastGameState = lastGameState;
+        lastGameState = state;
+        if (pathfinderConfig == null || !justLoggedIn) return;
 
         // Restored before the catalog refresh below, so in-bank availability, planted spirit trees
         // and the house scan state are right first time.
@@ -502,21 +496,9 @@ public class ShortestPathPlugin extends Plugin {
             charges.reset();
             balloonStorage.restore();
             updateBalloonBalances();
-            fossilTravel.reset();
-            pathfinderConfig.setFossilUnlocks(0);
-            pohDetection.reset();
-            spiritTrees.reset();
-            bankSnapshots.forget();
-            destination.forgetCharacterTrip();
-            boatBannerService.reset();
-            boolean loggedIn = client.getGameState() == GameState.LOGGED_IN;
-            if (loggedIn) {
-                pohDetection.restore();
-                restoreFossilTravel();
-                spiritTrees.restore();
-                bankSnapshots.restore();
-                boatBannerService.restore();
-            }
+            forgetCharacterTravel();
+            boolean loggedIn = isLoggedIn();
+            if (loggedIn) restoreCharacterTravel();
             applyPohPortalScan(loggedIn);
             refreshTravelOptions();
         });
@@ -576,6 +558,11 @@ public class ShortestPathPlugin extends Plugin {
         balloonStorage.restore();
         balloonStorage.visit(lastKnownPlayerLocation);
         boolean balloonChanged = updateBalloonBalances();
+        String spawn = RespawnPoint.dialogue(client);
+        if (spawn != null && !spawn.equals(pathfinderConfig.getConfirmedRespawn())) {
+            pathfinderConfig.setConfirmedRespawn(spawn);
+            refreshTravelNetwork();
+        }
         int fossilUnlocks = fossilTravel.observe();
         if (balloonChanged || routedCharges != charges.counts() || fossilUnlocks != pathfinderConfig.getFossilUnlocks()) {
             pathfinderConfig.setFossilUnlocks(fossilUnlocks);
@@ -721,7 +708,7 @@ public class ShortestPathPlugin extends Plugin {
         // A boost or drain across a level a transport asks for changes what is usable: re-read the
         // levels and reroute (a route planned at Agility 80 looped around the slayer dungeon's 81
         // Agility strange floors after a boost, 2026-10-20).
-        if (pathfinderConfig != null && pathfinderConfig.levelGateCrossed(event.getSkill(), event.getBoostedLevel()))
+        if (pathfinderConfig != null && pathfinderConfig.levelGateCrossed(event.getSkill(), event.getBoostedLevel(), event.getLevel()))
             refreshTravelNetwork();
     }
 
@@ -729,6 +716,10 @@ public class ShortestPathPlugin extends Plugin {
         if (event.getVarpId() == VarPlayerID.OPTION_RUN && hasPathTargets()) recomputeAlternatives();
         if (pohDetection != null) pohDetection.varpChanged(event.getVarpId());
         if (boatBannerService != null && boatBannerService.tracks(event.getVarbitId())) boatBannerService.markDirty();
+        if (pathfinderConfig != null && RespawnPoint.isFlag(event.getVarbitId())) {
+            pathfinderConfig.setConfirmedRespawn(null);
+            routes.availabilityChanged();
+        }
         if (event.getVarbitId() == VarbitID.SPELLBOOK && pathfinderConfig != null) {
             // The book showing decides which spell rows apply (a spell, or its Spellbook Swap twin):
             // re-read it for the usable set, the item cue and the step list, and re-classify the catalog.
@@ -750,15 +741,32 @@ public class ShortestPathPlugin extends Plugin {
         pathfinderConfig.setFossilUnlocks(fossilTravel.observe());
     }
 
-    private void restoreDetectionsFromConfig() {
-        balloonStorage.restore();
-        updateBalloonBalances();
+    private boolean isLoggedIn() { return client.getGameState() == GameState.LOGGED_IN; }
+
+    private void forgetCharacterTravel() {
+        pathfinderConfig.setConfirmedRespawn(null);
+        bankSnapshots.forget();
+        destination.forgetCharacterTrip();
+        spiritTrees.reset();
+        fossilTravel.reset();
+        pathfinderConfig.setFossilUnlocks(0);
+        pohDetection.reset();
+        boatBannerService.reset();
+    }
+
+    private void restoreCharacterTravel() {
         bankSnapshots.restore();
         restoreFossilTravel();
         spiritTrees.restore();
         pohDetection.restore();
-        applyPohPortalScan(false);
         boatBannerService.restore();
+    }
+
+    private void restoreDetectionsFromConfig() {
+        balloonStorage.restore();
+        updateBalloonBalances();
+        restoreCharacterTravel();
+        applyPohPortalScan(false);
         // The panel's sections label their sync state — reflect what was just restored.
         refreshTravelOptions();
     }
@@ -991,7 +999,7 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     private int routingLocation(Player player) {
-        if (client.getGameState() == GameState.LOGGED_IN && PlayerOwnedHouse.isHouseScene(player.getWorldView())) {
+        if (isLoggedIn() && PlayerOwnedHouse.isHouseScene(player.getWorldView())) {
             if (hostVisit.kind() == Kind.OWN && !PohNexus.differentOpenMenu(client)) return PlayerOwnedHouse.LANDING;
             if (hostVisit.kind() == Kind.HOST && hostVisit.useThisHost() && hostVisit.currentEligible()) return HostedHouse.LANDING;
         }
@@ -1153,7 +1161,7 @@ public class ShortestPathPlugin extends Plugin {
      */
     private void applyPohPortalScan(boolean changed) {
         if (pathfinderConfig == null || pohDetection == null) return;
-        nexus = pohDetection.hasNexus() && client.getGameState() == GameState.LOGGED_IN ? new PohNexus(client) : null;
+        nexus = pohDetection.hasNexus() && isLoggedIn() ? new PohNexus(client) : null;
         nexusMenuExtras = hostVisit.kind() == Kind.OWN && nexus != null && PohNexus.menuOpen(client) && !PohNexus.differentOpenMenu(client)
             ? PohNexus.visibleEntries(client, InterfaceID.TelenexusTeleport.EXTRAS) : List.of();
         pathfinderConfig.setPohPortalScan(pohDetection.isConfirmed() ? pohDetection.builtPortals() : null, pohDetection.hasNexus());
@@ -1171,7 +1179,7 @@ public class ShortestPathPlugin extends Plugin {
     public void rescanPoh() {
         clientThread.invokeLater(() -> {
             trackHouseVisit();
-            if (pohDetection != null && client.getGameState() == GameState.LOGGED_IN
+            if (pohDetection != null && isLoggedIn()
                 && (hostVisit.kind() == Kind.OWN || hostVisit.kind() == Kind.OUTSIDE)) pohDetection.requestRescan();
             refreshTravelOptions();
         });
@@ -1207,7 +1215,7 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     private void trackHouseVisit() {
-        if (client.getGameState() != GameState.LOGGED_IN) return;
+        if (!isLoggedIn()) return;
         hostVisit.eligibility(HostedHouse.eligible(client));
         hostVisit.currentEligible(HostedHouse.canUseCurrent(client));
         var view = client.getTopLevelWorldView();

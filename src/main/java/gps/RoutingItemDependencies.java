@@ -7,6 +7,7 @@ import gps.transport.*;
 import gps.transport.requirement.*;
 import java.util.*;
 import net.runelite.api.*;
+import net.runelite.api.gameval.ItemID;
 
 /**
  * Precomputed item-dependency index: which item IDs, at which quantity thresholds, can change
@@ -69,7 +70,13 @@ public final class RoutingItemDependencies {
      * wielded staff counts differently from a carried one), so each is folded in separately.
      */
     public long fingerprint(ItemContainer inventory, ItemContainer equipment) {
-        return containerDigest(inventory, 1) + containerDigest(equipment, 2);
+        long digest = containerDigest(inventory, 1) + containerDigest(equipment, 2);
+        return lassarRingNeedsSpace(inventory, equipment) ? ~digest : digest;
+    }
+
+    public static boolean lassarRingNeedsSpace(ItemContainer inventory, ItemContainer equipment) {
+        return inventory != null && inventory.count() == 28 && equipment != null
+            && (equipment.contains(ItemID.RING_OF_SHADOWS) || equipment.contains(ItemID.RING_OF_SHADOWS_UNCHARGED));
     }
 
     private long containerDigest(ItemContainer container, int tag) {

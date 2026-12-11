@@ -9,7 +9,6 @@ import gps.Destination;
 import gps.DestinationRequirements;
 import gps.ShortestPathConfig;
 import gps.transport.Transport;
-import gps.transport.TransportLoader;
 
 // This subclass is used to provide mocked implementations of methods from the normal
 // PathfinderConfig. CRUCIAL: Not implemented via Mockito as these methods are called
@@ -37,8 +36,7 @@ public class TestPathfinderConfig extends PathfinderConfig
 		static
 		{
 			MAP_DATA = SplitFlagMap.fromResources();
-			ALL_TRANSPORTS = TransportLoader.loadAllFromResources();
-			PathfinderConfig.remapPohDestinations(ALL_TRANSPORTS);
+			ALL_TRANSPORTS = PathfinderConfig.loadTransports();
 			ALL_DESTINATIONS = Destination.loadAllFromResources();
 			FILTERED_DESTINATIONS = PathfinderConfig.filterDestinations(ALL_DESTINATIONS);
 			BANK_REQUIREMENTS = Destination.loadBankRequirementsFromResources();

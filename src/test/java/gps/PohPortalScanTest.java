@@ -331,7 +331,12 @@ public class PohPortalScanTest
 		Map<Integer, String> names = catalog(null, false, Map.of()).getPohPortalNames();
 		assertEquals("Trollheim Portal", names.get(60790));
 		assertEquals("Lumbridge Portal", names.get(LUMBRIDGE_TEAK));
-		assertEquals("the nexus is not a chamber portal", 127, names.size());
+		for (int objectId : List.of(60798, 60808, 60818, 60782))
+		{
+			assertEquals("Respawn Portal", names.get(objectId));
+		}
+		assertFalse("the nexus is not a chamber portal", names.containsKey(33408));
+		assertEquals(130, names.size());
 	}
 
 	private static MethodAvailability availability(PathfinderConfig config, String portal)

@@ -88,9 +88,8 @@
 # Carrallanger Teleport								
 3158 3666 0	LAW_RUNE=2&&SOUL_RUNE=2	84 Magic	Desert Treasure I	5	Carrallanger Teleport	20	4070=1	
 								
-# Teleport to Target								
-#		85 Magic	Desert Treasure I	5	Teleport to Target	20	4070=1	
-								
+# Bounty Hunter target teleports land near an assigned moving player. Neither the spell nor the tablet has a fixed routing destination.
+
 # Annakarl Teleport								
 3288 3888 0	LAW_RUNE=2&&BLOOD_RUNE=2	90 Magic	Desert Treasure I	5	Annakarl Teleport	20	4070=1	
 								
@@ -147,10 +146,16 @@
 # Mind Altar Teleport								
 2979 3510 0	LAW_RUNE=1&&MIND_RUNE=2	28 Magic		4	Mind Altar Teleport	20	4070=3	
 								
-# Respawn Teleport								
-# TODO: Figure out values of Varbit 668								
-#	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport	20	4070=3	
-								
+# RuneLite exposes a character selection for six spawns; see RespawnPoint for Lumbridge/Prifddinas.
+3221 3219 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Lumbridge)	20	4070=3;9631=1
+2971 3338 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Falador)	20	4070=3;9631=1
+2758 3480 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Camelot)	20	4070=3;9631=1
+3095 3470 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Edgeville)	20	4070=3;9631=1
+3264 6076 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Prifddinas)	20	4070=3;9631=1
+3150 3635 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Ferox Enclave)	20	4070=3;9631=1
+1629 3673 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Kourend Castle)	20	4070=3;9631=1
+1681 3134 0	LAW_RUNE=1&&SOUL_RUNE=1	34 Magic		4	Respawn Teleport (Civitas illa Fortis)	20	4070=3;9631=1
+
 # Salve Graveyard Teleport								
 3433 3459 0	LAW_RUNE=1&&SOUL_RUNE=2	40 Magic	Priest in Peril	4	Salve Graveyard Teleport	20	4070=3	
 								
@@ -271,6 +276,14 @@
 3109 3351 0	EARTH_RUNE=1&&WATER_RUNE=1&&LAW_RUNE=2&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Draynor Manor Teleport	20	4070=2		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
 1347 3740 0	EARTH_RUNE=1&&FIRE_RUNE=1&&LAW_RUNE=2&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Battlefront Teleport	20	4070=2		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
 2979 3510 0	LAW_RUNE=2&&MIND_RUNE=2&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Mind Altar Teleport	20	4070=2		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+3221 3219 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Lumbridge)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+2971 3338 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Falador)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+2758 3480 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Camelot)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+3095 3470 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Edgeville)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+3264 6076 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Prifddinas)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+3150 3635 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Ferox Enclave)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+1629 3673 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Kourend Castle)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
+1681 3134 0	LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Dream Mentor	9	Respawn Teleport (Civitas illa Fortis)	20	4070=2;9631=1		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
 3433 3459 0	LAW_RUNE=2&&SOUL_RUNE=2&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Priest in Peril;Dream Mentor	9	Salve Graveyard Teleport	20	4070=2		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
 3548 3529 0	EARTH_RUNE=1&&LAW_RUNE=2&&SOUL_RUNE=1&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Priest in Peril;Dream Mentor	9	Fenkenstrain's Castle Teleport	20	4070=2		Spellbook Swap first: 3 astral, 2 cosmic, 1 law
 2500 3290 0	LAW_RUNE=3&&SOUL_RUNE=2&&ASTRAL_RUNE=3&&COSMIC_RUNE=2	96 Magic	Biohazard;Dream Mentor	9	West Ardougne Teleport	20	4070=2		Spellbook Swap first: 3 astral, 2 cosmic, 1 law

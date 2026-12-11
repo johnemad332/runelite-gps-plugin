@@ -261,6 +261,8 @@ import static gps.RouteIcons.Glyph.*;
         if (grouped.isEmpty()) {
             String message = filter.isActive() ? "No methods: " + filter.label.toLowerCase(Locale.ROOT)
                 : "No methods match \"" + escapeHtml(text) + "\"";
+            if (Set.of("target teleport", "teleport to target", "bounty target teleport").contains(text.toLowerCase(Locale.ROOT)))
+                message = TravelText.get("catalog.bountyTarget");
             JLabel none = wrappedLabel("<i>" + message + "</i>");
             insetRow(none, 2, 4, 2, 0);
             rows.add(none);

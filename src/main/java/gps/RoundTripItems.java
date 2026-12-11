@@ -14,6 +14,7 @@ import net.runelite.api.Item;
 import static net.runelite.api.gameval.ItemID.HG_QUETZALWHISTLE_PERFECTED_INFINITE;
 import static net.runelite.api.gameval.VarbitID.BOOKOFSCROLLS_WATSON_HIGHBITS;
 import static net.runelite.api.gameval.VarbitID.BOOKOFSCROLLS_WATSON_LOWBITS;
+import static net.runelite.api.gameval.VarbitID.DESERT_NARDAH_TELEPORT;
 import static gps.transport.parser.TsvParser.resourceRows;
 
 /** Supplies for one proposed round trip. Each outbound alternative starts with its own copy. */
@@ -58,11 +59,12 @@ public final class RoundTripItems {
             : (long) count * PER_COPY.getOrDefault(id, 1)));
         BankPickupRequirements.addItems(bank, bankItems);
         bank.keySet().removeIf(CheckedCharges::tracked); // a banked copy has no verified balance
-        for (int id = 5672; id <= 5684; id++) balances.put(id, readVarbit.applyAsInt(id));
-        for (int id : new int[]{6056, 6035, 1574}) balances.put(id, readVarbit.applyAsInt(id));
+        for (int id : ScrollBookRows.COUNTERS) balances.put(id, readVarbit.applyAsInt(id));
+        for (int id : new int[]{6035, 1574}) balances.put(id, readVarbit.applyAsInt(id));
         balances.put(BOOKOFSCROLLS_WATSON_LOWBITS, readVarbit.applyAsInt(BOOKOFSCROLLS_WATSON_HIGHBITS) * 256
             + readVarbit.applyAsInt(BOOKOFSCROLLS_WATSON_LOWBITS));
         if (balances.get(1574) == 7) balances.put(1574, Integer.MAX_VALUE); // unlimited Camulet upgrade
+        balances.put(DESERT_NARDAH_TELEPORT, readVarbit.applyAsInt(DESERT_NARDAH_TELEPORT) == 0 ? 1 : 0);
     }
 
     public RoundTripItems(RoundTripItems source) {

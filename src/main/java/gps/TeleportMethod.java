@@ -1,6 +1,8 @@
 package gps;
 
 import gps.transport.*;
+import static gps.transport.parser.FieldParser.POINT;
+import static gps.transport.parser.TsvParser.resourceRows;
 import java.util.*;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -46,17 +48,19 @@ import static gps.transport.TransportType.*;
         this.mount = TELEPORTATION_BOX.equals(type) ? mountOf(objectInfo) : null;
     }
 
-    /** Older saved exclusions and priorities include the former landing in their method key. */
+    // Saved preferences identify a method by type, label and landing, including its old values.
+    private static final Map<TeleportMethod, TeleportMethod> RENAMED = new HashMap<>();
+    static {
+        for (String[] row : resourceRows("/method-migrations.tsv")) {
+            TransportType type = TransportType.valueOf(row[0]);
+            RENAMED.put(new TeleportMethod(type, row[1], POINT.parse(row[2])),
+                new TeleportMethod(type, row[3], POINT.parse(row[4])));
+        }
+    }
+
     TeleportMethod currentSavedIdentity() {
-        int tile = destination;
-        if (destination == WorldPointUtil.packWorldPoint(2546, 3112, 0)
-            && (type == TELEPORTATION_SPELL && "Watchtower Teleport".equals(displayInfo)
-                || type == TELEPORTATION_ITEM && "Watchtower tablet".equals(displayInfo)))
-            tile = WorldPointUtil.packWorldPoint(2933, 4712, 2);
-        if (destination == WorldPointUtil.packWorldPoint(3097, 9881, 0)
-            && type == TELEPORTATION_ITEM && "Paddewwa tablet".equals(displayInfo))
-            tile = WorldPointUtil.packWorldPoint(3100, 9883, 0);
-        return tile == destination ? this : new TeleportMethod(type, displayInfo, tile, consumable);
+        TeleportMethod current = RENAMED.get(this);
+        return current == null ? this : new TeleportMethod(type, current.displayInfo, current.destination, consumable);
     }
 
     public static TeleportMethod fromTransport(Transport transport) {

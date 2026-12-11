@@ -97,8 +97,8 @@ final class RouteItemCue {
                 if ((type != TELEPORTATION_ITEM && type != QUETZAL_WHISTLE
                     && type != TELEPORTATION_BOX) || transport.getItemRequirements() == null)
                     continue;
-                for (var variants : transport.getItemRequirements().getItems())
-                    for (int id : variants) itemIds.add(id);
+                for (var req : transport.getItemRequirements().getRequirements())
+                    if (req.getItemIds() != null) for (int id : req.getItemIds()) itemIds.add(id);
             }
         }
     }

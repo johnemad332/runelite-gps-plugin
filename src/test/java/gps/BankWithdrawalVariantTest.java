@@ -16,6 +16,7 @@ import net.runelite.api.ItemContainer;
 import net.runelite.api.EnumID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.VarbitID;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -96,8 +97,8 @@ public class BankWithdrawalVariantTest
 		EnumComposition types = mock(EnumComposition.class);
 		when(client.getEnum(EnumID.RUNEPOUCH_RUNE)).thenReturn(types);
 		when(types.getIntValue(1)).thenReturn(556);
-		when(client.getVarbitValue(PathfinderConfig.RUNE_POUCH_RUNE_VARBITS[0])).thenReturn(1);
-		when(client.getVarbitValue(PathfinderConfig.RUNE_POUCH_AMOUNT_VARBITS[0])).thenReturn(2);
+		when(client.getVarbitValue(VarbitID.RUNE_POUCH_TYPE_1)).thenReturn(1);
+		when(client.getVarbitValue(VarbitID.RUNE_POUCH_QUANTITY_1)).thenReturn(2);
 		Transport row = new Transport.TransportBuilder().type(TransportType.TELEPORTATION_SPELL)
 			.destination(2).itemRequirements("AIR_RUNE=3").build();
 		Item pouch = new Item(ItemID.BH_RUNE_POUCH, 1);

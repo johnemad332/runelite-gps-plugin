@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import net.runelite.api.Quest;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.gameval.VarPlayerID;
@@ -34,6 +35,26 @@ public class TravelUnlocksTest
 			assertTrue(methods.stream().anyMatch(HostedHouse::isRoute));
 		}
 		return methods;
+	}
+
+	@Test
+	public void varlamoreFairyRingsRequireTheFirstVisitForEverySource()
+	{
+		Set<String> codes = Set.of("A I S", "A J P", "C K Q");
+		Set<String> found = new java.util.HashSet<>();
+		for (var group : TransportLoader.loadAllFromResources().values())
+			for (Transport method : group)
+			{
+				String code = method.getDisplayInfo();
+				if (method.getType() != TransportType.FAIRY_RING || code == null || !codes.contains(code)) continue;
+				found.add(code);
+				assertTrue(code, method.getQuests().contains(Quest.CHILDREN_OF_THE_SUN));
+				var visit = method.getVarbits().stream().filter(r -> r.getId() == VarbitID.VARLAMORE_VISITED)
+					.findFirst().orElseThrow(() -> new AssertionError(code));
+				assertFalse(code, visit.checkValue(0));
+				assertTrue(code, visit.checkValue(1));
+			}
+		assertEquals(codes, found);
 	}
 
 	@Test

@@ -32,7 +32,7 @@ public class RouteWidgetOverlayTest {
 		when(client.getWidget(InterfaceID.Bookofscrolls.CONTENTS)).thenReturn(contents);
 		Widget entry = mock(Widget.class);
 		when(contents.getStaticChildren()).thenReturn(new Widget[]{entry});
-		when(entry.getName()).thenReturn("Watson teleport scroll");
+		when(entry.getId()).thenReturn(InterfaceID.Bookofscrolls.TELEPORTSCROLL_WATSON);
 		when(entry.getActions()).thenReturn(new String[]{"Activate"});
 		Widget count = mock(Widget.class);
 		when(count.getText()).thenReturn("1");

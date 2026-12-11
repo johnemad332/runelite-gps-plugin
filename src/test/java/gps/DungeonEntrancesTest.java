@@ -81,7 +81,7 @@ public class DungeonEntrancesTest
 	{
 		Transport in = row("2809 3193 0", "2805 9592 0", "Climb-down Ladder 3617");
 		assertEquals(200, quantity(in));
-		assertTrue(contains(in.getItemRequirements().getItems()[0], 995));
+		assertTrue(contains(in.getItemRequirements().getRequirements().get(0).getItemIds(), 995));
 		row("2806 9591 0", "2805 3191 0", "Climb Climbing rope 3610");
 	}
 
@@ -90,7 +90,7 @@ public class DungeonEntrancesTest
 	{
 		Transport in = row("3816 3807 0", "3806 10194 3", "Climb-down Volcano Entrance 31031");
 		assertEquals(50, in.getSkillLevels()[Skill.MINING.ordinal()]);
-		assertTrue(contains(in.getItemRequirements().getItems()[0], 21555));
+		assertTrue(contains(in.getItemRequirements().getRequirements().get(0).getItemIds(), 21555));
 		row("3806 10194 3", "3816 3808 0", "Climb-up Exit 31032");
 	}
 
@@ -111,8 +111,8 @@ public class DungeonEntrancesTest
 		Transport in = row("3543 3463 0", "3549 9865 0", "Open Trapdoor 11636");
 		assertEquals(60, in.getSkillLevels()[Skill.AGILITY.ordinal()]);
 		assertTrue(in.getQuests().contains(Quest.CREATURE_OF_FENKENSTRAIN));
-		assertTrue(contains(in.getItemRequirements().getItems()[0], 4202));
-		assertTrue(contains(in.getItemRequirements().getItems()[0], 6465));
+		assertTrue(contains(in.getItemRequirements().getRequirements().get(0).getItemIds(), 4202));
+		assertTrue(contains(in.getItemRequirements().getRequirements().get(0).getItemIds(), 6465));
 		row("3549 9865 0", "3547 3462 0", "Climb-up Ladder 11635");
 	}
 
@@ -147,7 +147,7 @@ public class DungeonEntrancesTest
 
 	private static int quantity(Transport t)
 	{
-		return t.getItemRequirements().getQuantities()[0];
+		return t.getItemRequirements().getRequirements().get(0).getQuantity();
 	}
 
 	private static boolean allZero(int[] levels)

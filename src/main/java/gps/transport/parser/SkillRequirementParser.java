@@ -1,6 +1,5 @@
 package gps.transport.parser;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
 
 /**
@@ -17,7 +16,7 @@ import net.runelite.api.*;
  * Special skills: "Total level", "Combat level", "Quest points"
  * </p>
  */
-@Slf4j public class SkillRequirementParser implements FieldParser<int[]> {
+public class SkillRequirementParser implements FieldParser<int[]> {
     private static final Skill[] SKILLS = Skill.values();
     private static final String[] EXTRA = {"total", "combat", "quest"};
 
@@ -31,7 +30,6 @@ import net.runelite.api.*;
                 if (requirement.isEmpty()) continue;
                 String[] levelAndSkill = requirement.split(" ");
                 if (levelAndSkill.length != 2) {
-                    log.error("Invalid level and skill: '{}'", requirement);
                     ParseErrors.record("skill", requirement);
                     continue;
                 }
@@ -44,7 +42,6 @@ import net.runelite.api.*;
             }
         }
         catch (NumberFormatException e) {
-            log.error("Invalid level and skill: {}", value);
             ParseErrors.record("skill", value);
         }
 

@@ -1,5 +1,7 @@
 package gps;
 
+import static gps.TravelMessage.*;
+
 import com.google.gson.*;
 import java.util.*;
 import java.util.regex.*;
@@ -94,14 +96,7 @@ import static gps.ShortestPathPlugin.CONFIG_GROUP;
     public static final int[] ITEM_IDS = {
         ItemID.LOGS, ItemID.OAK_LOGS, ItemID.WILLOW_LOGS, ItemID.YEW_LOGS, ItemID.MAGIC_LOGS};
 
-    private static final Pattern LEFT = Pattern.compile("You have (?:(?<count>\\d+) sets|one set) of (?<type>.*) left in storage\\.");
-    private static final Pattern USED_LAST = Pattern.compile("You used the last of your (?<type>.*)\\.");
-    private static final Pattern STORED = Pattern.compile("You put the (?<type>.*) in the crate\\. You now have (?<count>\\d+) stored\\.");
-    private static final Pattern NEEDED = Pattern.compile("You need 1 (?<type>.*) logs to make this trip\\.");
-    private static final Pattern[] CHANGES = {STORED, LEFT, USED_LAST, NEEDED};
-    private static final Pattern CHECK = Pattern.compile(
-        "This crate currently contains (\\d+) logs, (\\d+) oak logs, (\\d+) willow logs, "
-            + "(\\d+) yew logs and (\\d+) magic logs\\.");
+    private static final TravelMessage[] CHANGES = {BALLOON_STORED, BALLOON_LEFT, BALLOON_LAST, BALLOON_NEEDED};
 
     /**
      * The stored-count updates a chat message implies: config key -> new count. Empty when the
@@ -109,18 +104,18 @@ import static gps.ShortestPathPlugin.CONFIG_GROUP;
      */
     public static Map<String, Integer> parse(String message) {
         Map<String, Integer> updates = new LinkedHashMap<>();
-        Matcher check = CHECK.matcher(message);
+        Matcher check = BALLOON_CHECK.matcher(message);
         if (check.find()) {
             for (int i = 0; i < CONFIG_KEYS.length; i++)
                 updates.put(CONFIG_KEYS[i], Integer.parseInt(check.group(i + 1)));
             return updates;
         }
-        for (Pattern change : CHANGES) {
+        for (TravelMessage change : CHANGES) {
             Matcher match = change.matcher(message);
             if (!match.find()) continue;
             String key = keyOf(match.group("type"));
             if (key != null) {
-                String count = change == STORED || change == LEFT ? match.group("count") : "0";
+                String count = change == BALLOON_STORED || change == BALLOON_LEFT ? match.group("count") : "0";
                 updates.put(key, count == null ? 1 : Integer.parseInt(count));
             }
             break;
@@ -129,7 +124,7 @@ import static gps.ShortestPathPlugin.CONFIG_GROUP;
     }
 
     void track(ChatMessageType type, String message) {
-        if (type != ChatMessageType.GAMEMESSAGE && type != ChatMessageType.SPAM && type != ChatMessageType.MESBOX) return;
+        if (!storageChannel(type)) return;
         Map<String, Integer> updates = parse(Text.removeTags(message));
         if (updates.isEmpty()) return;
         restore();

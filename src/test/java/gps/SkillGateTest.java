@@ -29,11 +29,11 @@ public class SkillGateTest
 	public void aBoostAcrossARequiredLevelIsAGateCrossing()
 	{
 		PathfinderConfig config = config(80);
-		assertTrue("80 to 82 crosses the strange floors' 81", config.levelGateCrossed(Skill.AGILITY, 82));
-		assertTrue("exactly reaching 81 counts", config.levelGateCrossed(Skill.AGILITY, 81));
-		assertFalse("no change", config.levelGateCrossed(Skill.AGILITY, 80));
-		assertFalse("no transport asks for Hitpoints", config(80).levelGateCrossed(Skill.HITPOINTS, 70));
-		assertTrue("draining back below 81 counts too", config(85).levelGateCrossed(Skill.AGILITY, 80));
+		assertTrue("80 to 82 crosses the strange floors' 81", config.levelGateCrossed(Skill.AGILITY, 82, 0));
+		assertTrue("exactly reaching 81 counts", config.levelGateCrossed(Skill.AGILITY, 81, 0));
+		assertFalse("no change", config.levelGateCrossed(Skill.AGILITY, 80, 0));
+		assertFalse("no transport asks for Hitpoints", config(80).levelGateCrossed(Skill.HITPOINTS, 70, 0));
+		assertTrue("draining back below 81 counts too", config(85).levelGateCrossed(Skill.AGILITY, 80, 0));
 	}
 
 	private static PathfinderConfig config(int agility)

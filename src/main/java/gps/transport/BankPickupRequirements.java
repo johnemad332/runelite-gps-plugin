@@ -11,6 +11,7 @@ import net.runelite.api.gameval.*;
 import gps.*;
 import gps.pathfinder.*;
 import gps.transport.requirement.*;
+import static gps.transport.parser.TsvParser.slotVarbits;
 
 /**
  * Determines what items need to be picked up from the bank for a given path.
@@ -20,6 +21,7 @@ import gps.transport.requirement.*;
  * each alternative that the player can complete from the bank.
  */
 @lombok.EqualsAndHashCode(of = {"playerHas", "bankHas", "pouchRunes"}) public final class BankPickupRequirements {
+    private static final int[][] POUCH_SLOTS = slotVarbits("/rune-pouch-slots.tsv");
     private static final int[] STAVES = ItemVariations.DRAMEN_STAFF.getIds(),
         STAVES_UNTIL_LUNAR = Arrays.stream(STAVES).filter(id -> id != ItemID.LUNAR_MOONCLAN_LIMINAL_STAFF).toArray();
 
@@ -403,10 +405,10 @@ import gps.transport.requirement.*;
     private static void readPouch(Client client, Map<Integer, Integer> totals) {
         EnumComposition types = client.getEnum(EnumID.RUNEPOUCH_RUNE);
         if (types == null) return;
-        for (int i = 0; i < PathfinderConfig.RUNE_POUCH_RUNE_VARBITS.length; i++) {
-            int type = client.getVarbitValue(PathfinderConfig.RUNE_POUCH_RUNE_VARBITS[i]);
+        for (int[] slot : POUCH_SLOTS) {
+            int type = client.getVarbitValue(slot[0]);
             int id = type > 0 ? types.getIntValue(type) : 0;
-            int quantity = client.getVarbitValue(PathfinderConfig.RUNE_POUCH_AMOUNT_VARBITS[i]);
+            int quantity = client.getVarbitValue(slot[1]);
             if (id > 0 && quantity > 0) addCount(totals, id, quantity);
         }
     }

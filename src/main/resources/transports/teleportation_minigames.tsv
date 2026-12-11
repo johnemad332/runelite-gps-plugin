@@ -1,12 +1,12 @@
 # Destination	Skills	Quests	Display info	Duration	Wilderness level	Varbits	VarPlayers
 # Barbarian Assault - Barbarian Outpost							
-# The Barbarian Assault tutorial is not a quest (no Quest enum entry): the gate below
-# never applied, so the row is left ungated rather than pretending.
-2531 3569 0			Barbarian Assault Minigame Teleport	23	0	3264=11	888@20
+2531 3569 0			Barbarian Assault Minigame Teleport	23	0	3264>10	888@20
 							
 # Blast Furnace - East Keldagrim							
-2934 10184 0			Blast Furnace Minigame Teleport	23	0	571>9	888@20
+2934 10184 0			Blast Furnace Minigame Teleport	23	0	571>4	888@20
 							
+3140 3626 0			Bounty Hunter Minigame Teleport	23	0		888@20
+
 # Burthorpe Games Room							
 2208 4939 0			Burthorpe Games Room Minigame Teleport	23	0		888@20
 							
@@ -20,7 +20,7 @@
 2658 3157 0	15 Fishing		Fishing Trawler Minigame Teleport	23	0		888@20
 							
 # Giants' Foundry - Giants' Plateau							
-3361 3149 0			Giants' Foundry Minigame Teleport	23	0		888@20
+3361 3149 0	15 Smithing		Giants' Foundry Minigame Teleport	23	0		888@20
 							
 # Guardians of the Rift - Temple of the Eye							
 3614 9477 0		Temple of the Eye	Guardians of the Rift Minigame Teleport	23	0		888@20
@@ -29,8 +29,10 @@
 3150 3635 0			Last Man Standing Minigame Teleport	23	0		888@20
 							
 # Mage Training Arena							
-3363 3295 0			Mage Training Arena Minigame Teleport	23	0		888@20
+3363 3295 0			Mage Training Arena Minigame Teleport	23	0	1499>0	888@20
 							
+1388 2918 0	60 Herblore	Children of the Sun	Mastering Mixology Minigame Teleport	23	0	9650>0	888@20
+
 # Nightmare Zone - North of Yanille							
 2609 3114 0			Nightmare Zone Minigame Teleport	23	0		888@20
 							
@@ -46,11 +48,13 @@
 # Shades of Mort'ton							
 3506 3304 0		Shades of Mort'ton	Shades of Mort'ton Minigame Teleport	23	0		888@20
 							
+3321 3138 0		Prince Ali Rescue	Sorceress's Garden Minigame Teleport	23	0	3329>0	888@20
+
 # Soul Wars - Isle of Souls							
 2018 5929 0			Soul Wars Minigame Teleport	23	0		888@20
 							
 # Tithe Farm - Hosidius							
-1792 3501 0	34 Farming		Tithe Farm Minigame Teleport	23	0		888@20
+1792 3501 0	34 Farming		Tithe Farm Minigame Teleport	23	0	4909>0	888@20
 							
 # Trouble Brewing - East Mos Le'Harmless							
 3801 3015 0	40 Cooking	Cabin Fever	Trouble Brewing Minigame Teleport	23	0		888@20

@@ -33,6 +33,15 @@ public class RouteObjectHighlightTest {
 		assertEquals("Leave host house (Rimmington)", RouteDirections.methodText(exit.method()));
 	}
 
+	@Test public void everyRespawnPortalMaterialHighlightsWhileTheLandingUsesTheVisitorsSpawn() {
+		var row = exit(TELEPORTATION_PORTAL_POH, HostedHouse.LANDING, "Enter Respawn Portal 60798", "Host's Respawn Portal (Falador)");
+		var portals = Map.of(60798, "Respawn Portal", 60818, "Respawn Portal", 13616, "Varrock Portal");
+		var matches = PohScanner.exitObjects(row, 60798, portals);
+		assertTrue(matches.test(60798));
+		assertTrue(matches.test(60818));
+		assertFalse(matches.test(13616));
+	}
+
 	@Test public void aGuestChamberOutlinesOnlyTheMatchingDestination() {
 		var row = exit(TELEPORTATION_PORTAL_POH, HostedHouse.LANDING, "Enter Trollheim Portal 60790", "Host's Trollheim Portal");
 		var matches = PohScanner.exitObjects(row, 60790, Map.of(60800, "Trollheim Portal", 13616, "Varrock Portal"));

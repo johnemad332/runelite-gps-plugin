@@ -78,6 +78,19 @@ public class RoutingItemDependenciesTest
 	}
 
 	@Test
+	public void fullInventoryBlocksOnlyWornRingToLassar()
+	{
+		ItemContainer bag = container();
+		ItemContainer worn = container();
+		when(bag.count()).thenReturn(27, 28, 27, 28);
+		long free = deps.fingerprint(bag, worn);
+		assertEquals(free, deps.fingerprint(bag, worn));
+		when(worn.contains(ItemID.RING_OF_SHADOWS)).thenReturn(true);
+		long wornWithSpace = deps.fingerprint(bag, worn);
+		assertNotEquals(wornWithSpace, deps.fingerprint(bag, worn));
+	}
+
+	@Test
 	public void fingerprintTracksRelevantChanges()
 	{
 		ItemContainer worn = container();

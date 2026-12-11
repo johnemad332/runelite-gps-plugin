@@ -57,8 +57,8 @@ public class RestoredGatesTest
 	{
 		Transport web = row(3158, 3950, 3158, 3952, "Slash Web 733");
 		assertNotNull(web.getItemRequirements());
-		assertTrue("a knife is one of the slashing items", contains(web.getItemRequirements().getItems()[0], 946));
-		assertTrue("so is a rune scimitar", contains(web.getItemRequirements().getItems()[0], 1333));
+		assertTrue("a knife is one of the slashing items", contains(web.getItemRequirements().getRequirements().get(0).getItemIds(), 946));
+		assertTrue("so is a rune scimitar", contains(web.getItemRequirements().getRequirements().get(0).getItemIds(), 1333));
 	}
 
 	@Test

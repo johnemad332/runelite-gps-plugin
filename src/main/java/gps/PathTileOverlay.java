@@ -1,6 +1,7 @@
 package gps;
 
 import com.google.inject.*;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 import java.awt.*;
 import java.awt.geom.*;
@@ -29,6 +30,9 @@ public class PathTileOverlay extends GpsOverlay {
     // Half-size of the window the debug off-route bands are computed over, in tiles. Bounds the cost and
     // keeps the render on-screen even when the configured recalculate distance is very large.
     private static final int BAND_WINDOW = 32;
+    private static final Color WARN_FILL = new Color(0x46FFE000, true), WARN_LINE = new Color(0xC8FFE000, true);
+    private static final Color RECALC_FILL = new Color(0x46FF3C3C, true), RECALC_LINE = new Color(0xC8FF3C3C, true);
+    private static final Color ARRIVAL_FILL = new Color(0x3C3CC86A, true), ARRIVAL_LINE = new Color(0xAA3CC86A, true);
     private final RouteObjectHighlight objectHighlight = new RouteObjectHighlight();
     // Labels stack only with the other labels on their own tile; keyed by packed world tile, per frame.
     private final Map<Integer, Integer> tileLabelOffsets = new HashMap<>();
@@ -59,7 +63,7 @@ public class PathTileOverlay extends GpsOverlay {
             Color color = halfAlpha(pathColor);
             Color blockedColor = halfAlpha(plugin.display().colourPathBlocked);
             // The stretch the player has already covered is greyed out — the live part is what's ahead.
-            var doneColor = new Color(0x80, 0x80, 0x80, pathColor.getAlpha() / 2);
+            Color doneColor = colorWithAlpha(Color.GRAY, pathColor.getAlpha() / 2);
 
             List<PathStep> path = plugin.getDisplayPath();
             // The path beyond the first door not yet seen open renders in the blocked colour: the
@@ -79,17 +83,15 @@ public class PathTileOverlay extends GpsOverlay {
             // between far endpoints, so they are handled before the cull. Instances map
             // template coordinates, so they are never culled by world bounds.
             WorldView worldView = client.getTopLevelWorldView();
+            Rectangle scene = new Rectangle(worldView.getBaseX(), worldView.getBaseY(),
+                worldView.getSizeX() + 1, worldView.getSizeY() + 1);
+            scene.grow(2, 2);
             boolean cullByScene = !worldView.isInstance();
-            int sceneMinX = worldView.getBaseX() - 2;
-            int sceneMinY = worldView.getBaseY() - 2;
-            int sceneMaxX = worldView.getBaseX() + worldView.getSizeX() + 2;
-            int sceneMaxY = worldView.getBaseY() + worldView.getSizeY() + 2;
             Map<Integer, Integer> playerHas = plugin.display().showTransportInfo
                 ? BankPickupRequirements.collectPlayerItems(client) : Map.of();
             for (int i = 1; i < path.size(); i++) {
-                PathStep currentStep = path.get(i - 1);
                 PathStep nextStep = path.get(i);
-                int from = currentStep.getPackedPosition(), to = nextStep.getPackedPosition();
+                int from = path.get(i - 1).getPackedPosition(), to = nextStep.getPackedPosition();
                 if (from == HostedHouse.LANDING) {
                     var visit = plugin.hostedHouseVisit();
                     if (visit != null && visit.kind() == HostedHouseVisit.Kind.HOST && plugin.display().showTransportInfo
@@ -98,7 +100,7 @@ public class PathTileOverlay extends GpsOverlay {
                     continue;
                 }
                 if (to == HostedHouse.LANDING) {
-                    drawTransportInfo(graphics, currentStep, nextStep, path, i - 1, playerHas);
+                    drawTransportInfo(graphics, path, i - 1, playerHas);
                     continue;
                 }
                 // A non-adjacent pair is a teleport/transport jump, not a walkable edge.
@@ -123,7 +125,7 @@ public class PathTileOverlay extends GpsOverlay {
                             Color segment = done || s <= sailedUpTo ? doneColor : (i >= blockedFrom ? blockedColor : sailColor);
                             drawLine(graphics, track[s - 1], track[s], segment, s == track.length - 1, 0, false);
                         }
-                        drawTransportInfo(graphics, currentStep, nextStep, path, i - 1, playerHas);
+                        drawTransportInfo(graphics, path, i - 1, playerHas);
                         continue;
                     }
                 }
@@ -132,8 +134,8 @@ public class PathTileOverlay extends GpsOverlay {
                 double phase = (i - waveOffset) % WAVE_SPACING;
                 if (phase < 0) phase += WAVE_SPACING;
                 double waveDistance = Math.min(phase, WAVE_SPACING - phase);
-                if (cullByScene && !nearScene(from, sceneMinX, sceneMinY, sceneMaxX, sceneMaxY)
-                    && !nearScene(to, sceneMinX, sceneMinY, sceneMaxX, sceneMaxY)) {
+                if (cullByScene && !scene.contains(unpackWorldX(from), unpackWorldY(from))
+                    && !scene.contains(unpackWorldX(to), unpackWorldY(to))) {
                     continue;
                 }
                 // Edge i covers path[i-1]->path[i]; it's done once progress has reached path[i].
@@ -141,7 +143,7 @@ public class PathTileOverlay extends GpsOverlay {
                 double glow = jump || done || !plugin.display().showPathPulse ? 0 : Math.max(0, 1 - waveDistance / WAVE_HALF_WIDTH);
                 Color edgeColor = done ? doneColor : (i >= blockedFrom ? blockedColor : color);
                 drawLine(graphics, from, to, edgeColor, head, glow, jump);
-                drawTransportInfo(graphics, currentStep, nextStep, path, i - 1, playerHas);
+                drawTransportInfo(graphics, path, i - 1, playerHas);
             }
 
             // GPS decorations for the displayed route: a small waypoint dot where each section ends
@@ -157,19 +159,15 @@ public class PathTileOverlay extends GpsOverlay {
 
     private static Color halfAlpha(Color color) { return colorWithAlpha(color, color.getAlpha() / 2); }
 
-    /**
-     * The hint for a door/gate transport on the path, shown only while it needs opening: when the
-     * closed door object (whose id is the trailing token of the objectInfo, e.g. "Open Door 9398")
-     * is still standing at either end of the edge. Opening the door replaces the object, so the hint
-     * disappears by itself. Null for non-door transports and doors that are already open.
-     */
-    private String closedDoorText(Transport transport) {
-        String objectInfo = transport.getObjectInfo();
-        if (objectInfo == null || !RouteDirections.isDoorway(transport)) return null;
+    /** Prefer the named transport; an ordinary doorway only needs an action label while closed. */
+    private String transportText(Transport transport) {
+        if (!isNullOrEmpty(transport.getDisplayInfo())) return transport.getDisplayInfo();
+        String action = RouteDirections.objectText(transport);
+        if (action == null || !RouteDirections.isDoorway(transport)) return action;
         Integer objectId = transport.objectId();
         if (objectId != null && (SceneObjects.objectPresent(client, transport.getOrigin(), objectId)
             || SceneObjects.objectPresent(client, transport.getDestination(), objectId)))
-            return objectInfo.substring(0, objectInfo.lastIndexOf(' '));
+            return action;
         return null;
     }
 
@@ -181,9 +179,7 @@ public class PathTileOverlay extends GpsOverlay {
         Set<Integer> marked = new HashSet<>();
         for (var step : steps) {
             int end = step.getEndIndex();
-            if (end <= 0 || end >= destinationIndex) {
-                continue; // the destination gets the pulse, not a dot
-            }
+            if (end <= 0 || end >= destinationIndex) continue; // the destination gets the pulse
             int packed = path.get(end).getPackedPosition();
             if (marked.add(packed)) drawSectionMarker(graphics, packed);
         }
@@ -238,24 +234,19 @@ public class PathTileOverlay extends GpsOverlay {
             if (distanceBetween(centre, p) <= 2 * window) near[nearCount++] = p;
         }
         if (nearCount > 0) {
-            var warnFill = new Color(0xFF, 0xE0, 0x00, 70);
-            var warnLine = new Color(0xFF, 0xE0, 0x00, 200);
-            var recalcFill = new Color(0xFF, 0x3C, 0x3C, 70);
-            var recalcLine = new Color(0xFF, 0x3C, 0x3C, 200);
             for (int dx = -window; dx <= window; dx++) {
                 for (int dy = -window; dy <= window; dy++) {
                     int tile = dxdy(centre, dx, dy);
                     int dmin = Integer.MAX_VALUE;
                     for (int k = 0; k < nearCount; k++) {
-                        int dist = distanceBetween(tile, near[k]);
-                        if (dist < dmin) dmin = dist;
+                        dmin = Math.min(dmin, distanceBetween(tile, near[k]));
                         if (dmin < warn) {
                             break; // interior to the warning band — not a boundary tile
                         }
                     }
                     // Only the two contour lines; the recalc boundary wins a tie with the warn boundary.
-                    if (dmin == recalc) highlightWorldTile(graphics, tile, recalcFill, recalcLine);
-                    else if (dmin == warn) highlightWorldTile(graphics, tile, warnFill, warnLine);
+                    if (dmin == recalc) highlightWorldTile(graphics, tile, RECALC_FILL, RECALC_LINE);
+                    else if (dmin == warn) highlightWorldTile(graphics, tile, WARN_FILL, WARN_LINE);
                 }
             }
         }
@@ -273,14 +264,11 @@ public class PathTileOverlay extends GpsOverlay {
     private void forEachTilePolygon(int location, java.util.function.Consumer<Polygon> draw) {
         var points = toLocalInstance(client, location);
         for (int i = 0; i < points.size(); i++) {
-            var tile = tilePolygon(points.get(i));
+            LocalPoint local = toLocalPoint(client, points.get(i));
+            if (local == null) continue;
+            Polygon tile = Perspective.getCanvasTilePoly(client, local);
             if (tile != null && tile.npoints > 0) draw.accept(tile);
         }
-    }
-
-    private Polygon tilePolygon(int point) {
-        LocalPoint local = toLocalPoint(client, point);
-        return local == null ? null : Perspective.getCanvasTilePoly(client, local);
     }
 
     private void highlightWorldTile(Graphics2D graphics, int location, Color fill, Color outline) {
@@ -298,9 +286,7 @@ public class PathTileOverlay extends GpsOverlay {
      * the arrival check tests membership of — standing on any tinted tile completes the journey.
      */
     private void drawArrivalTiles(Graphics2D graphics) {
-        var fill = new Color(0x3C, 0xC8, 0x6A, 60);
-        var outline = new Color(0x3C, 0xC8, 0x6A, 170);
-        for (int tile : plugin.getArrivalTiles()) highlightWorldTile(graphics, tile, fill, outline);
+        for (int tile : plugin.getArrivalTiles()) highlightWorldTile(graphics, tile, ARRIVAL_FILL, ARRIVAL_LINE);
     }
 
     // The two pulse colours: green marks the journey's end; gold marks a round trip's turnaround
@@ -360,11 +346,7 @@ public class PathTileOverlay extends GpsOverlay {
         var line = new Line2D.Double(p1.getX(), p1.getY(), p2.getX(), p2.getY());
 
         graphics.setColor(color);
-        if (jump)
-            // Teleport/transport jumps: a thin dashed hint, like the world map draws them —
-            // a full solid beam across the scene reads as a walkable line, which it isn't.
-            graphics.setStroke(JUMP_STROKE);
-        else graphics.setStroke(LINE_STROKE);
+        graphics.setStroke(jump ? JUMP_STROKE : LINE_STROKE);
         graphics.draw(line);
         if (arrowHead && plugin.display().showPathArrows)
             ArrowHead.draw(graphics, p1.getX(), p1.getY(), p2.getX(), p2.getY(), 12);
@@ -384,9 +366,11 @@ public class PathTileOverlay extends GpsOverlay {
         PrimitiveIntList copies = toLocalInstance(client, packed);
         if (copies.isEmpty()) return null;
         LocalPoint local = toLocalPoint(client, copies.get(0));
-        if (local == null) return null;
-        int height = Perspective.getTileHeight(client, local, client.getTopLevelWorldView().getPlane());
-        return Perspective.localToCanvas(client, local.getX(), local.getY(), height);
+        return local == null ? null : project(local);
+    }
+
+    private Point project(LocalPoint local) {
+        return Perspective.localToCanvas(client, local, client.getTopLevelWorldView().getPlane());
     }
 
     /** Draws a label above the tile, stacked over the labels already drawn on that tile this frame. */
@@ -398,7 +382,7 @@ public class PathTileOverlay extends GpsOverlay {
             LocalPoint lp = toLocalPoint(client, points.get(i));
             if (lp == null) continue;
 
-            Point p = Perspective.localToCanvas(client, lp, client.getTopLevelWorldView().getPlane());
+            Point p = project(lp);
 
             // an instanced tile has a copy per chunk: each copy gets the label at the same height
             used = Math.max(used, base + drawLabelAtCanvasPoint(graphics, p, text, base));
@@ -407,7 +391,7 @@ public class PathTileOverlay extends GpsOverlay {
     }
 
     private int drawLabelAtCanvasPoint(Graphics2D graphics, Point point, String text, int verticalOffset) {
-        if (point == null || text == null || text.isEmpty()) return 0;
+        if (point == null || isNullOrEmpty(text)) return 0;
         Rectangle2D textBounds = graphics.getFontMetrics().getStringBounds(text, graphics);
         double height = textBounds.getHeight();
         int x = (int) (point.getX() - textBounds.getWidth() / 2);
@@ -420,28 +404,19 @@ public class PathTileOverlay extends GpsOverlay {
     }
 
     private void drawLabelOnPlayerTile(Graphics2D graphics, String text) {
-        if (client.getLocalPlayer() == null) return;
-
-        LocalPoint local = client.getLocalPlayer().getLocalLocation();
+        Player player = client.getLocalPlayer();
+        if (player == null || player.getLocalLocation() == null) return;
+        LocalPoint local = player.getLocalLocation();
         int tile = fromLocalInstance(client, local);
         int base = tileLabelOffsets.getOrDefault(tile, 0);
-        Point playerPoint = Perspective.localToCanvas(client, local, client.getTopLevelWorldView().getPlane());
+        Point playerPoint = project(local);
         tileLabelOffsets.put(tile, base + drawLabelAtCanvasPoint(graphics, playerPoint, text, base));
     }
 
-    private static boolean nearScene(int packed, int minX, int minY, int maxX, int maxY) {
-        int x = unpackWorldX(packed);
-        int y = unpackWorldY(packed);
-        return x >= minX && x <= maxX && y >= minY && y <= maxY;
-    }
-
-    private void drawTransportInfo(Graphics2D graphics, PathStep currentStep, PathStep nextStep, List<PathStep> path,
-        int pathIndex, Map<Integer, Integer> playerHas) {
+    private void drawTransportInfo(Graphics2D graphics, List<PathStep> path, int pathIndex, Map<Integer, Integer> playerHas) {
+        PathStep currentStep = path.get(pathIndex), nextStep = path.get(pathIndex + 1);
         int location = currentStep.getPackedPosition();
-        if (nextStep == null || !plugin.display().showTransportInfo ||
-            unpackWorldPlane(location) != client.getTopLevelWorldView().getPlane()) {
-            return;
-        }
+        if (!plugin.display().showTransportInfo || unpackWorldPlane(location) != client.getTopLevelWorldView().getPlane()) return;
 
         // Sailing: teleports are suppressed while aboard a boat. When the path is
         // unreachable as a result, show a one-time hint on the player tile.
@@ -455,22 +430,15 @@ public class PathTileOverlay extends GpsOverlay {
 
         // Workaround for weird pathing inside PoH to instead show info on the player
         // tile
-        LocalPoint playerLocalPoint = client.getLocalPlayer().getLocalLocation();
-        int playerPackedPoint = fromLocalInstance(client, playerLocalPoint);
-        boolean transportAndPlayerInsidePoh = PlayerOwnedHouse.isInside(location) && PlayerOwnedHouse.isInside(playerPackedPoint);
         Set<Transport> candidateTransports = plugin.transportsForEdge(currentStep, nextStep);
-
-        // When inside POH, only show the POH exit info once (not per-transport)
-        if (transportAndPlayerInsidePoh) {
-            String pohExitInfo = PlayerOwnedHouse.exitInfo(locationEnd, path, pathIndex, plugin::transportsForEdge);
-            if (pohExitInfo == null) return;
-
-            // Find the display name of the teleport that brought us to POH using bank-aware
-            // lookup
-            String text = transportHint(candidateTransports, pohExitInfo);
-            Point playerPoint = Perspective.localToCanvas(client, playerLocalPoint, client.getTopLevelWorldView().getPlane());
-            drawLabelAtCanvasPoint(graphics, playerPoint, text, 0);
-            return;
+        if (PlayerOwnedHouse.isInside(location)) {
+            Player player = client.getLocalPlayer();
+            LocalPoint local = player == null ? null : player.getLocalLocation();
+            if (local != null && PlayerOwnedHouse.isInside(fromLocalInstance(client, local))) {
+                String exit = PlayerOwnedHouse.exitInfo(locationEnd, path, pathIndex, plugin::transportsForEdge);
+                if (exit != null) drawLabelAtCanvasPoint(graphics, project(local), transportHint(candidateTransports, exit), 0);
+                return;
+            }
         }
 
         // A doorway on a plain walk edge: the collision map bakes openable doors passable, so
@@ -508,6 +476,10 @@ public class PathTileOverlay extends GpsOverlay {
             }
         }
 
+        TeleportMethod selected = plugin.displayedRouteMethodAt(pathIndex);
+        boolean selectedTeleport = selected != null && selected.getType() != null && selected.getType().isTeleport();
+        if (!selectedTeleport && candidateTransports.isEmpty()) return;
+
         // Only show transports the player can currently use; fall back to all if none are usable.
         List<Transport> usableTransports = new ArrayList<>();
         for (var t : candidateTransports) {
@@ -516,56 +488,21 @@ public class PathTileOverlay extends GpsOverlay {
         }
         Collection<Transport> transportsToShow = usableTransports.isEmpty() ? candidateTransports : usableTransports;
 
-        // Teleports ("use this item/spell") get a pulsing highlight on the tile you cast from, drawn
-        // once for the edge even if several teleport options share it.
-        boolean teleportEdge = false;
+        // The selected method remains authoritative when availability filtering omits its charged item.
+        boolean teleport = selectedTeleport;
+        Set<String> labels = new LinkedHashSet<>();
         for (var transport : transportsToShow) {
-            if (transport.getType() != null && transport.getType().isTeleport()) {
-                teleportEdge = true;
-                break;
-            }
+            if (transport.getType() != null && transport.getType().isTeleport()) teleport = true;
+            String label = transportText(transport);
+            if (!isNullOrEmpty(label)) labels.add(label);
         }
-        // Also pulse when the DISPLAYED route teleports on this edge but the config-derived lookup
-        // above missed it — a charged jewellery leg under a "perm-only" teleport-item setting.
-        if (!teleportEdge) teleportEdge = plugin.displayedRouteTeleportsAt(pathIndex);
-        if (teleportEdge && plugin.display().showTeleportPulse) drawPulse(graphics, location, plugin.display().colourTeleportPulse, Pulse.DIAMOND);
-
-        Set<String> shownTexts = new HashSet<>();
-        for (var transport : transportsToShow) {
-            String text = transport.getDisplayInfo();
-            if (text == null || text.isEmpty()) {
-                // Stairs, ladders, agility shortcuts and other object transports have no display
-                // info, so the drawn line just ends at them with no cue. Fall back to their menu
-                // text ("Climb-up Staircase", "Walk-across Log balance") so the player is told to
-                // use them. Doors are left to the closed-door hint below — an open door needs no
-                // label.
-                String objectText = RouteDirections.objectText(transport);
-                if (objectText != null && !RouteDirections.isDoorway(transport)) text = objectText;
-            }
-            if (text == null || text.isEmpty())
-                // Doors/gates: hint only while the door is actually closed (the closed object still
-                // stands in the scene) — an open door needs no cue, and labelling every doorway on
-                // the path would be noise.
-                text = closedDoorText(transport);
-            if (text == null || text.isEmpty() || !shownTexts.add(text)) continue;
-
-            // Check if this transport goes to POH - if so, look ahead to find the exit
-            // transport
-            String pohExitInfo = PlayerOwnedHouse.exitInfo(locationEnd, path, pathIndex, plugin::transportsForEdge);
-            drawLabelAtPackedLocation(graphics, location, withExit(text, pohExitInfo));
+        if (teleport && plugin.display().showTeleportPulse)
+            drawPulse(graphics, location, plugin.display().colourTeleportPulse, Pulse.DIAMOND);
+        if (!labels.isEmpty()) {
+            String exit = PlayerOwnedHouse.exitInfo(locationEnd, path, pathIndex, plugin::transportsForEdge);
+            for (String label : labels) drawLabelAtPackedLocation(graphics, location, withExit(label, exit));
         }
-
-        // Fallback: the displayed route teleports here (e.g. a charged tablet/jewellery) but the
-        // config-derived lookup above found no matching transport — its teleport-item setting
-        // ("Inventory (perm)") excludes consumables. Label it straight from the route's method so
-        // the world cue matches the pulse and the panel step.
-        if (shownTexts.isEmpty()) {
-            TeleportMethod routeMethod = plugin.displayedRouteMethodAt(pathIndex);
-            if (routeMethod != null && routeMethod.getType() != null && routeMethod.getType().isTeleport()) {
-                String label = routeMethod.label();
-                if (label != null && !label.isEmpty()) drawLabelAtPackedLocation(graphics, location, label);
-            }
-        }
+        else if (selectedTeleport && !isNullOrEmpty(selected.label())) drawLabelAtPackedLocation(graphics, location, selected.label());
     }
 
 }

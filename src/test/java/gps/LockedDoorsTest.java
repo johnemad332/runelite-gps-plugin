@@ -104,7 +104,7 @@ public class LockedDoorsTest
 		door(2810, 9314, 2810, 9313, "Open Ancient Gate 2922");
 		Transport lockpicked = row(2809, 9332, 2809, 9331, "Open Ancient Gate 2913");
 		assertEquals(50, lockpicked.getSkillLevels()[Skill.THIEVING.ordinal()]);
-		assertTrue("a lockpick", contains(lockpicked.getItemRequirements().getItems()[0], 1523));
+		assertTrue("a lockpick", contains(lockpicked.getItemRequirements().getRequirements().get(0).getItemIds(), 1523));
 		legendsStarted(lockpicked);
 		Transport forced = row(2809, 9314, 2809, 9313, "Open Ancient Gate 2923");
 		assertEquals(50, forced.getSkillLevels()[Skill.STRENGTH.ordinal()]);
@@ -136,7 +136,7 @@ public class LockedDoorsTest
 		assertTrue(row(2707, 10147, 2706, 10147, "Search Picture wall 23156").getQuests().contains(Quest.OLAFS_QUEST));
 		assertTrue(row(2706, 10147, 2707, 10147, "Search Picture wall 23156").getQuests().contains(Quest.OLAFS_QUEST));
 		door(2725, 10168, 2726, 10168, "Open Gate 23216");
-		int[] keys = row(2725, 10168, 2726, 10168, "Open Gate 23216").getItemRequirements().getItems()[0];
+		int[] keys = row(2725, 10168, 2726, 10168, "Open Gate 23216").getItemRequirements().getRequirements().get(0).getItemIds();
 		for (int key = 11039; key <= 11043; key++)
 		{
 			assertTrue("gate key " + key, contains(keys, key));

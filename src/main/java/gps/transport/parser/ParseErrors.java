@@ -1,7 +1,7 @@
 package gps.transport.parser;
 
 import java.util.*;
-import java.util.*;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Every requirement the field parsers could not read, kept so a test can FAIL on them. A
@@ -10,10 +10,13 @@ import java.util.*;
  * free because its row spelled "Spade"; the Motherlode ladders lost their durations to
  * the varbit column). Recorded alongside the log line; drained by the data lint test.
  */
-public final class ParseErrors {
+@Slf4j public final class ParseErrors {
     private static final List<String> RECORDED = Collections.synchronizedList(new ArrayList<>());
 
-    static void record(String what, String value) { RECORDED.add(what + ": " + value); }
+    static void record(String what, String value) {
+        log.error("Invalid {} requirement: {}", what, value);
+        RECORDED.add(what + ": " + value);
+    }
 
     /** Returns everything recorded since the last drain, and clears. */
     public static List<String> drain() {

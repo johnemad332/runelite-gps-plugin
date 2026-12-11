@@ -224,8 +224,8 @@ public class RoundTripConsumableTest
 		EnumComposition types = mock(EnumComposition.class);
 		when(client.getEnum(EnumID.RUNEPOUCH_RUNE)).thenReturn(types);
 		when(types.getIntValue(1)).thenReturn(563);
-		when(client.getVarbitValue(PathfinderConfig.RUNE_POUCH_RUNE_VARBITS[0])).thenReturn(1);
-		when(client.getVarbitValue(PathfinderConfig.RUNE_POUCH_AMOUNT_VARBITS[0])).thenReturn(2);
+		when(client.getVarbitValue(VarbitID.RUNE_POUCH_TYPE_1)).thenReturn(1);
+		when(client.getVarbitValue(VarbitID.RUNE_POUCH_QUANTITY_1)).thenReturn(2);
 		RoundTripItems items = new RoundTripItems(client, new Item[]{new Item(pouch, 1), new Item(11998, 1)}, Map.of(), 100, Map.of());
 		PathStep spell = cast("AIR_RUNE=3&&FIRE_RUNE=1&&LAW_RUNE=1");
 		assertFalse(items.available(spell.getTransport(), false));
@@ -388,7 +388,7 @@ public class RoundTripConsumableTest
 			var tablet = Arrays.stream(live.getAllTransports())
 				.filter(row -> row.getType() == TransportType.TELEPORTATION_ITEM && row.isConsumable()
 					&& row.getItemRequirements() != null && row.getItemRequirements().size() == 1)
-				.filter(row -> Arrays.equals(row.getItemRequirements().getItems()[0], new int[]{id}))
+				.filter(row -> Arrays.equals(row.getItemRequirements().getRequirements().get(0).getItemIds(), new int[]{id}))
 				.findFirst().orElseThrow(() -> new AssertionError("Missing teleport tablet " + id));
 			var step = new PathStep(tablet.getDestination(), false, 4, false, tablet);
 			var stock = new RoundTripItems(Map.of(id, 2), null, v -> 0);
