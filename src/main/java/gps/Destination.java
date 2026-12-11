@@ -25,10 +25,10 @@ import static gps.transport.Transport.LOCATION_PERMUTATION;
 
     private static int coordinate(TransportRecord row) {
         try {
-            return FieldParser.POINT.parse(row.getDestination());
+            return FieldParser.POINT.parse(row.get("Destination"));
         }
         catch (NumberFormatException e) {
-            log.error("Invalid destination coordinate '{}'", row.getDestination(), e);
+            log.error("Invalid destination coordinate '{}'", row.get("Destination"), e);
             return LOCATION_PERMUTATION;
         }
     }
@@ -66,8 +66,8 @@ import static gps.transport.Transport.LOCATION_PERMUTATION;
         for (var row : TsvParser.resourceRecords(BANK_PATH)) {
             int packed = coordinate(row);
             if (packed == LOCATION_PERMUTATION) continue;
-            var atTile = new DestinationRequirements(FieldParser.SKILLS.parse(row.getSkills()), FieldParser.QUESTS.parse(row.getQuests()),
-                FieldParser.VARBITS.parse(row.getVarbits()), FieldParser.VARPLAYERS.parse(row.getVarPlayers()));
+            var atTile = new DestinationRequirements(FieldParser.SKILLS.parse(row.get("Skills")), FieldParser.QUESTS.parse(row.get("Quests")),
+                FieldParser.VARBITS.parse(row.get("Varbits")), FieldParser.VARPLAYERS.parse(row.get("VarPlayers")));
             requirements.merge(packed, atTile, DestinationRequirements::merge);
         }
         return requirements;

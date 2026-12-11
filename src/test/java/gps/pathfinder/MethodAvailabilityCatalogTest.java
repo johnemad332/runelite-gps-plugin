@@ -6,8 +6,11 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.VarbitID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -144,6 +147,23 @@ public class MethodAvailabilityCatalogTest
 			.findFirst()
 			.orElseThrow(() -> new AssertionError("Varrock Teleport method missing from the catalog"));
 		assertEquals(MethodAvailability.MISSING_LEVEL, catalog.get(varrockTeleport));
+	}
+
+	@Test
+	public void civitasTabletNeedsItsQuestButNoSpellLevelOrSpellbook()
+	{
+		when(client.getBoostedSkillLevel(Skill.MAGIC)).thenReturn(1);
+		when(client.getVarbitValue(VarbitID.SPELLBOOK)).thenReturn(1); // Ancient Magicks
+		when(client.getItemContainer(InventoryID.INV)).thenReturn(inventory);
+		when(inventory.getItems()).thenReturn(new Item[]{new Item(ItemID.POH_TABLET_FORTISTELEPORT, 1)});
+		for (QuestState progress : new QuestState[]{QuestState.IN_PROGRESS, QuestState.FINISHED})
+		{
+			var catalog = refreshedPlanningCopy(new TestPathfinderConfig(client, config, progress, false, false)).getMethodAvailability();
+			var tablet = catalog.keySet().stream().filter(m -> m.getType() == TransportType.TELEPORTATION_ITEM
+				&& "Civitas illa Fortis tablet".equals(m.getDisplayInfo())).findFirst().orElseThrow();
+			assertEquals(progress == QuestState.FINISHED ? MethodAvailability.AVAILABLE : MethodAvailability.MISSING_QUEST,
+				catalog.get(tablet));
+		}
 	}
 
 	@Test

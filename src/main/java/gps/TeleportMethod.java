@@ -46,6 +46,19 @@ import static gps.transport.TransportType.*;
         this.mount = TELEPORTATION_BOX.equals(type) ? mountOf(objectInfo) : null;
     }
 
+    /** Older saved exclusions and priorities include the former landing in their method key. */
+    TeleportMethod currentSavedIdentity() {
+        int tile = destination;
+        if (destination == WorldPointUtil.packWorldPoint(2546, 3112, 0)
+            && (type == TELEPORTATION_SPELL && "Watchtower Teleport".equals(displayInfo)
+                || type == TELEPORTATION_ITEM && "Watchtower tablet".equals(displayInfo)))
+            tile = WorldPointUtil.packWorldPoint(2933, 4712, 2);
+        if (destination == WorldPointUtil.packWorldPoint(3097, 9881, 0)
+            && type == TELEPORTATION_ITEM && "Paddewwa tablet".equals(displayInfo))
+            tile = WorldPointUtil.packWorldPoint(3100, 9883, 0);
+        return tile == destination ? this : new TeleportMethod(type, displayInfo, tile, consumable);
+    }
+
     public static TeleportMethod fromTransport(Transport transport) {
         return new TeleportMethod(transport.getType(), transport.getDisplayInfo(),
             transport.getDestination(), transport.isConsumable(), transport.getObjectInfo());

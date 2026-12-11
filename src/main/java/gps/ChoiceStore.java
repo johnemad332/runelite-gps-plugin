@@ -69,13 +69,17 @@ import static gps.AlternativeRoutesMode.*;
      */
     Set<TeleportMethod> loadExclusions() {
         Set<TeleportMethod> exclusions = new HashSet<>();
-        boolean dropped = false;
+        boolean changed = false;
         for (var method : loadList(CONFIG_KEY_EXCLUSIONS, TeleportMethod[].class)) {
             if (method == null || method.getType() == null || method.getType() == TransportType.SEASONAL_TRANSPORTS)
-                dropped = true;
-            else exclusions.add(method);
+                changed = true;
+            else {
+                var current = method.currentSavedIdentity();
+                exclusions.add(current);
+                changed |= current != method;
+            }
         }
-        if (dropped) saveExclusions(exclusions);
+        if (changed) saveExclusions(exclusions);
         return exclusions;
     }
 

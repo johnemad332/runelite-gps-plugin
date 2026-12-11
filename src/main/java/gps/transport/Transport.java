@@ -12,7 +12,6 @@ import gps.*;
 import gps.leagues.*;
 import gps.transport.parser.*;
 import gps.transport.requirement.*;
-import static gps.transport.parser.TransportRecord.Fields.*;
 
 /**
  * This class represents a travel point between two WorldPoints.
@@ -155,27 +154,26 @@ import static gps.transport.parser.TransportRecord.Fields.*;
         var builder = new TransportBuilder().type(transportType);
 
         // Origin/Destination use hasKey because empty string means LOCATION_PERMUTATION
-        if (record.hasKey(ORIGIN)) builder.origin(record.getOrigin());
-        if (record.hasKey(DESTINATION)) builder.destination(record.getDestination());
-        record.ifPresent(SKILLS, builder::skillLevels);
-        record.ifPresent(ITEMS, builder::itemRequirements);
-        record.ifPresent(QUESTS, builder::quests);
-        if (record.has(DURATION)) builder.duration(record.getDuration());
-        else if (transportType == TransportType.TRANSPORT)
+        if (record.hasKey("Origin")) builder.origin(record.get("Origin"));
+        if (record.hasKey("Destination")) builder.destination(record.get("Destination"));
+        record.ifPresent("Skills", builder::skillLevels);
+        record.ifPresent("Items", builder::itemRequirements);
+        record.ifPresent("Quests", builder::quests);
+        if (!record.ifPresent("Duration", builder::duration) && transportType == TransportType.TRANSPORT)
             // Object transports (stairs, ladders, doors, gates, dungeon portals, passages) without an
             // explicit duration are NOT free: interacting with the object and crossing takes at least a
             // tick. Pricing them at zero let the search treat them as free shortcuts — e.g. hopping out
             // of a dungeon and back through an exit that shares its surface tile (Stronghold of
             // Security). Specific transports still override this with a larger duration in the data.
             builder.duration(OBJECT_TRANSPORT_MIN_DURATION);
-        record.ifPresent(DISPLAY_INFO, builder::displayInfo);
-        record.ifPresent(CONSUMABLE, builder::isConsumable);
-        record.ifPresent(WILDERNESS_LEVEL, builder::maxWildernessLevel);
-        record.ifPresent(OBJECT_INFO, builder::objectInfo);
-        record.ifPresent(NOTE, builder::note);
-        record.ifPresent(VARBITS, builder::varbits);
-        record.ifPresent(VAR_PLAYERS, builder::varPlayers);
-        record.ifPresent(REGION_OVERRIDE, builder::regionOverride);
+        record.ifPresent("Display info", builder::displayInfo);
+        record.ifPresent("Consumable", builder::isConsumable);
+        record.ifPresent("Wilderness level", builder::maxWildernessLevel);
+        record.ifPresent("menuOption menuTarget objectID", builder::objectInfo);
+        record.ifPresent("Note", builder::note);
+        record.ifPresent("Varbits", builder::varbits);
+        record.ifPresent("VarPlayers", builder::varPlayers);
+        record.ifPresent("Region override", builder::regionOverride);
 
         return builder;
     }

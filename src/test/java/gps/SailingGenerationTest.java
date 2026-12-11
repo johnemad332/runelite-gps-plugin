@@ -4,6 +4,7 @@ import gps.pathfinder.PathfinderConfig;
 import gps.pathfinder.TestPathfinderConfig;
 import gps.transport.TransportType;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -13,6 +14,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.QuestState;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
@@ -23,6 +25,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 /**
@@ -81,6 +84,12 @@ public class SailingGenerationTest
 	private PathfinderConfig buildConfig(boolean abandon, boolean summon, int boatPort,
 		boolean aboard) throws Exception
 	{
+		return buildConfig(abandon, summon, boatPort, aboard, -1, 0);
+	}
+
+	private PathfinderConfig buildConfig(boolean abandon, boolean summon, int boatPort,
+		boolean aboard, int otherPort, int otherFocus) throws Exception
+	{
 		Client client = (Client) Proxy.newProxyInstance(Client.class.getClassLoader(),
 			new Class<?>[]{Client.class}, (proxy, method, args) ->
 			{
@@ -105,6 +114,10 @@ public class SailingGenerationTest
 						{
 							return boatPort >= 0 ? 1 : 0;
 						}
+						if (id == VarbitID.SAILING_BOAT_2_OWNED) return otherPort >= 0 ? 1 : 0;
+						if (id == VarbitID.SAILING_BOAT_2_PORT) return Math.max(otherPort, 0);
+						if (id == VarbitID.SAILING_BOAT_2_TELEPORT_FOCUS) return otherFocus;
+						if (id == VarbitID.SAILING_BOAT_1_TELEPORT_FOCUS) return 2;
 						if (id == VarbitID.SAILING_BOAT_1_PORT)
 						{
 							return Math.max(boatPort, 0);
@@ -207,6 +220,7 @@ public class SailingGenerationTest
 						{
 							return 1;
 						}
+						if (id == VarbitID.SAILING_BOAT_1_TELEPORT_FOCUS) return 2;
 						if (id == VarbitID.SAILING_BOAT_1_PORT)
 						{
 							return PORT_ID_PANDEMONIUM;
@@ -447,26 +461,56 @@ public class SailingGenerationTest
 	}
 
 	/**
-	 * Teleport to Boat at the availability level: the generated spell rows exist for every
-	 * port, and ONLY the live berth's row survives the structural gate — asserted directly
-	 * on the planning copy's usable teleports so route-card competition can't hide it.
+	 * A greater focus enables both methods only at its own berth, even with two boats at one port.
 	 */
 	@Test
 	public void teleportToBoatTargetsTheLiveBerth() throws Exception
 	{
-		PathfinderConfig config = buildConfig(false, PORT_ID_PANDEMONIUM, false);
-		boolean berthRow = false;
-		for (gps.transport.Transport teleport : config.getUsableTeleports(false))
+		for (int otherPort : new int[]{PORT_ID_PORT_SARIM, PORT_ID_PANDEMONIUM})
 		{
-			String info = teleport.getDisplayInfo();
-			if (info != null && info.startsWith("Teleport to Boat"))
+			PathfinderConfig config = buildConfig(true, false, PORT_ID_PANDEMONIUM, false, otherPort, 1);
+			Set<TransportType> methods = new HashSet<>();
+			for (var teleport : config.getUsableTeleports(false))
 			{
-				assertTrue("only the live berth's teleport row may survive, got " + info,
-					info.equals("Teleport to Boat — The Pandemonium"));
-				berthRow = true;
+				String info = teleport.getDisplayInfo();
+				if (info == null || !info.startsWith("Teleport to Boat")) continue;
+				assertTrue("Only the boat with the greater focus is eligible: " + info,
+					info.endsWith(" — The Pandemonium"));
+				methods.add(teleport.getType());
 			}
+			assertEquals(Set.of(TransportType.TELEPORTATION_ITEM, TransportType.TELEPORTATION_SPELL), methods);
 		}
-		assertTrue("the berth's Teleport to Boat row must be usable", berthRow);
+	}
+
+	@Test
+	public void carriedBoatTabletWorksOnAnotherSpellbookWithoutRunes()
+	{
+		Client client = Mockito.mock(Client.class);
+		Mockito.when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
+		Mockito.when(client.getClientThread()).thenAnswer(call -> Thread.currentThread());
+		Mockito.when(client.getBoostedSkillLevel(Mockito.any())).thenReturn(1);
+		Mockito.when(client.getVarbitValue(VarbitID.SPELLBOOK)).thenReturn(2);
+		Mockito.when(client.getVarbitValue(VarbitID.SAILING_BOAT_1_OWNED)).thenReturn(1);
+		Mockito.when(client.getVarbitValue(VarbitID.SAILING_BOAT_1_PORT)).thenReturn(PORT_ID_PANDEMONIUM);
+		ItemContainer inventory = Mockito.mock(ItemContainer.class);
+		Mockito.when(inventory.getItems()).thenReturn(new Item[]{new Item(31443, 1)});
+		Mockito.when(client.getItemContainer(InventoryID.INV)).thenReturn(inventory);
+		PathfinderConfig config = new TestPathfinderConfig(client, new ShortestPathConfig() { },
+			QuestState.FINISHED, false, false).copyForPlanning();
+		config.setPlanningMode(false);
+		config.setBypassItemPossession(false);
+		for (int focus : new int[]{1, 2})
+		{
+			Mockito.when(client.getVarbitValue(VarbitID.SAILING_BOAT_1_TELEPORT_FOCUS)).thenReturn(focus);
+			config.refresh();
+			Set<String> usable = new HashSet<>();
+			for (var teleport : config.getUsableTeleports(false))
+			{
+				String name = teleport.getDisplayInfo();
+				if (name != null && name.startsWith("Teleport to Boat")) usable.add(name);
+			}
+			assertEquals(focus == 2 ? Set.of("Teleport to Boat tablet — The Pandemonium") : Set.of(), usable);
+		}
 	}
 
 	/**

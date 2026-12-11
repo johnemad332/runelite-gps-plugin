@@ -15,6 +15,7 @@ import net.runelite.api.ItemContainer;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.callback.ClientThread;
@@ -357,6 +358,36 @@ public class AllBankRecommendationTest
 		assertTrue(best.isUsableNow());
 		assertFalse(best.isViaBank());
 		assertFalse(best.isOncePacked());
+	}
+
+	@Test
+	public void carriedCivitasTabletBeatsBankingForTheSpellOnTheWayToTheTeomat() throws Exception
+	{
+		TypeOverrides.only(TransportType.TELEPORTATION_ITEM, TransportType.TELEPORTATION_SPELL, TransportType.QUETZAL);
+		int teomat = WorldPointUtil.packWorldPoint(1437, 3171, 0);
+		live.setBankSnapshot(new Item[]{new Item(ItemID.LAVA_BATTLESTAFF, 1), new Item(ItemID.LAWRUNE, 2)});
+		when(inventory.getItems()).thenReturn(new Item[]{new Item(ItemID.POH_TABLET_FORTISTELEPORT, 1)});
+		var best = routes(GE_BANK, teomat, OWNED_PREPARED).get(0);
+		assertTrue("Use the carried tablet and then Renu: " + best.getMethods(),
+			uses(best, "Civitas illa Fortis tablet") && uses(best, "The Teomat"));
+		assertTrue(best.isUsableNow());
+		assertFalse(best.isViaBank());
+		assertFalse(best.isOncePacked());
+	}
+
+	@Test
+	public void bankedCivitasTabletNeedsOneTabletAndAConsumedTabletCannotStartARoute() throws Exception
+	{
+		TypeOverrides.only(TransportType.TELEPORTATION_ITEM, TransportType.QUETZAL);
+		int teomat = WorldPointUtil.packWorldPoint(1437, 3171, 0);
+		var tablet = new Item(ItemID.POH_TABLET_FORTISTELEPORT, 1);
+		live.setBankSnapshot(new Item[]{tablet});
+		var best = routes(GE_BANK, teomat, OWNED_WITH_BANK).get(0);
+		assertTrue(uses(best, "Civitas illa Fortis tablet"));
+		assertTrue(best.isViaBank());
+		assertEquals(Map.of(tablet.getId(), 1), best.getRoundTripPickups());
+		live.setBankSnapshot(new Item[0]);
+		assertFalse(routes(GE_BANK, teomat, OWNED_WITH_BANK).stream().anyMatch(r -> uses(r, "Civitas illa Fortis tablet")));
 	}
 
 	@Test

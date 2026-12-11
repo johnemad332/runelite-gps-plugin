@@ -372,6 +372,32 @@ public class RoundTripConsumableTest
 	}
 
 	@Test
+	public void wikiTravelTabletsEachSpendOneCopy()
+	{
+		// Fixed destinations and the player's own home or boat. A PvP target has no fixed destination.
+		int[] tabletIds = {
+			8007, 8008, 8009, 8010, 8011, 8012, 8013, 28790, 28824, 31443, // standard
+			11741, 11742, 11743, 11744, 11745, 11746, 11747, 19651, 23771, 30149, // redirected
+			12775, 12776, 12777, 12778, 12779, 12780, 12781, 12782, // Ancient
+			24949, 24951, 24953, 24955, 24957, 24959, 24961, 24963, // Lunar
+			19613, 19615, 19617, 19619, 19621, 19623, 19625, 19627, 19629, 19631, 22949, // Arceuus
+			21541, 24251 // Volcanic Mine and Wilderness crabs
+		};
+		for (int id : tabletIds)
+		{
+			var tablet = Arrays.stream(live.getAllTransports())
+				.filter(row -> row.getType() == TransportType.TELEPORTATION_ITEM && row.isConsumable()
+					&& row.getItemRequirements() != null && row.getItemRequirements().size() == 1)
+				.filter(row -> Arrays.equals(row.getItemRequirements().getItems()[0], new int[]{id}))
+				.findFirst().orElseThrow(() -> new AssertionError("Missing teleport tablet " + id));
+			var step = new PathStep(tablet.getDestination(), false, 4, false, tablet);
+			var stock = new RoundTripItems(Map.of(id, 2), null, v -> 0);
+			assertNull("Two uses with two tablets: " + id, stock.spend(List.of(step, step)));
+			assertFalse("Both tablets spent: " + id, stock.available(tablet, false));
+		}
+	}
+
+	@Test
 	public void registryMatchesRuneLiteItemIdsAndChargeLabels() throws Exception
 	{
 		Set<Integer> seen = new HashSet<>();

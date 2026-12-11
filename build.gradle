@@ -154,7 +154,10 @@ artifacts {
     devAuditElements devAuditJar
 }
 
-def devClientJvmArgs = ['-ea', '-da:net.runelite.client.plugins.gpu...', '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED']
+// --add-opens matches RuneLite's own launcher: on JDK 17+ ReflectUtil's annotation-cache
+// invalidation needs java.lang.reflect opened, else every dev launch logs an
+// InaccessibleObjectException (harmless but alarming).
+def devClientJvmArgs = ['-ea','-da:net.runelite.client.plugins.gpu...', '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED']
 if (System.getProperty('os.name').startsWith('Mac') && JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17)) {
     // RuneLite's macOS fullscreen listener extends an Apple desktop class.
     devClientJvmArgs += '--add-opens=java.desktop/com.apple.eawt=ALL-UNNAMED'

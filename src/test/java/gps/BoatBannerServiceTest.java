@@ -54,7 +54,7 @@ public class BoatBannerServiceTest
 	{
 		var rows = gps.transport.parser.TsvParser.resourceRows("/sailing-boat-slots.tsv");
 		assertEquals(5, rows.size());
-		String[] fields = {"OWNED", "PORT", "NAME_1", "NAME_2", "NAME_3", "TYPE"};
+		String[] fields = {"OWNED", "PORT", "NAME_1", "NAME_2", "NAME_3", "TYPE", "TELEPORT_FOCUS"};
 		for (int i = 0; i < rows.size(); i++)
 		{
 			String[] row = rows.get(i);

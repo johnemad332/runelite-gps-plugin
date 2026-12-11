@@ -108,10 +108,18 @@ import lombok.RequiredArgsConstructor;
     /** Loads the persisted tiers and biases at plugin start or profile change. */
     void load() {
         priorities.clear();
+        Map<TeleportMethod, MethodPriority> migrated = new HashMap<>();
         for (var entry : store.loadList(CONFIG_KEY_PRIORITIES, PriorityEntry[].class)) {
             if (entry != null && entry.method != null && entry.method.getType() != null && entry.priority != null
-                && entry.priority != MethodPriority.NORMAL && entry.priority != MethodPriority.EXCLUDED)
-                priorities.put(entry.method, entry.priority);
+                && entry.priority != MethodPriority.NORMAL && entry.priority != MethodPriority.EXCLUDED) {
+                var current = entry.method.currentSavedIdentity();
+                if (current == entry.method) priorities.put(current, entry.priority);
+                else migrated.put(current, entry.priority);
+            }
+        }
+        if (!migrated.isEmpty()) {
+            migrated.forEach(priorities::putIfAbsent);
+            save();
         }
         walkPreferenceSeconds = store.seconds(CONFIG_KEY_WALK_PREFERENCE);
         bankPreferenceSeconds = store.seconds(CONFIG_KEY_BANK_PREFERENCE);

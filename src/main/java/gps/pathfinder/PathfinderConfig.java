@@ -220,8 +220,8 @@ import static gps.MethodAvailability.*;
     @Getter private boolean isOnSailingBoat;
 
     /** Packed mooring land tiles where an owned boat is moored (SAILING_BOAT_N_PORT, read
-     * at refresh). Capsized/bottled boats contribute nothing. */
-    private Set<Integer> boatMoorings = Set.of();
+     * at refresh), mapped to the best teleport focus installed on a boat at that berth. */
+    private Map<Integer, Integer> boatFocusByMooring = Map.of();
     /** Any owned boat seen this refresh. */
     private boolean boatSeen;
     /** Whether boat varbits have actually been read (logged in): only then does "no owned
@@ -235,22 +235,21 @@ import static gps.MethodAvailability.*;
 
     /** The moorings that may host an embark under the boat-location gate, or empty when the
      * gate stands down (summon assumed, or no boat seen) — leg synthesis must offer these. */
-    public Set<Integer> gatedBoatMoorings() { return boatSeen && !assumeSummonBoat ? boatMoorings : Set.of(); }
+    public Set<Integer> gatedBoatMoorings() { return assumeSummonBoat ? Set.of() : boatFocusByMooring.keySet(); }
 
     private void refreshBoatLocations() {
-        Set<Integer> moorings = new HashSet<>();
-        boolean seen = false;
+        boatFocusByMooring = new HashMap<>();
+        boatSeen = false;
         for (var boat : SailingPorts.BoatSlot.ALL) {
             if (!boat.owned(client)) continue;
-            seen = true;
-            moorings.addAll(SailingPorts.portMoorings(boat.port(client)));
+            boatSeen = true;
+            int focus = boat.focus(client);
+            for (int tile : SailingPorts.portMoorings(boat.port(client))) boatFocusByMooring.merge(tile, focus, Math::max);
         }
-        boatSeen = seen;
         boatStateFresh = true;
-        boatMoorings = moorings;
         // The toggle plus the spell's real requirements; the "All" family needs no term
         // here — the gate is possession-class and bypassItemPossession covers it there.
-        assumeSummonBoat = seen && config.sailingAssumeSummon() && boostedSkillLevelsAndMore[Skill.MAGIC.ordinal()] >= 56
+        assumeSummonBoat = boatSeen && config.sailingAssumeSummon() && boostedSkillLevelsAndMore[Skill.MAGIC.ordinal()] >= 56
             && questFinished(Quest.PANDEMONIUM);
     }
 
@@ -442,7 +441,7 @@ import static gps.MethodAvailability.*;
         // Boat-location state rides along: inner per-search copies never re-read varbits.
         copy.boatSeen = boatSeen;
         copy.boatStateFresh = boatStateFresh;
-        copy.boatMoorings = boatMoorings;
+        copy.boatFocusByMooring = boatFocusByMooring;
         copy.assumeSummonBoat = assumeSummonBoat;
         // Search-time state derived by the last refresh() of this config.
         copy.calculationCutoffMillis = calculationCutoffMillis;
@@ -1261,8 +1260,8 @@ import static gps.MethodAvailability.*;
             // owned, no mooring boards at all — sailing is on by default, so boatless
             // accounts get no boarding legs. Aboard legs (origin = open water) pass
             // untouched; the "All" family bypasses above (ownership is a possession).
-            if (SAILING.equals(type) && boatStateFresh && !assumeSummonBoat && SailingSea.isMooringLand(transport.getOrigin())
-                && !boatMoorings.contains(transport.getOrigin())) {
+            if (type == SAILING && boatStateFresh && !assumeSummonBoat && SailingSea.isMooringLand(transport.getOrigin())
+                && !boatFocusByMooring.containsKey(transport.getOrigin())) {
                 return false;
             }
 
@@ -1340,7 +1339,7 @@ import static gps.MethodAvailability.*;
 
     private boolean boatTeleportLocked(Transport transport) {
         return transport.getDisplayInfo() != null && transport.getDisplayInfo().startsWith("Teleport to Boat")
-            && (!useSailing || !boatSeen || !boatMoorings.contains(transport.getDestination()));
+            && (!useSailing || boatFocusByMooring.getOrDefault(transport.getDestination(), 0) < 2);
     }
 
     private boolean fossilLocked(Transport transport) {

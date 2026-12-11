@@ -1,8 +1,5 @@
 package gps;
 
-import static gps.transport.parser.TsvParser.forEachResourceRow;
-
-import java.io.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import net.runelite.api.Client;
@@ -41,37 +38,37 @@ public final class SailingPorts {
 
         int namePart(Client client, int part) { return client.getVarbitValue(fields[2 + part]); }
 
+        public int focus(Client client) { return client.getVarbitValue(fields[6]); }
+
         BoatHull hull(Client client) { return BoatHull.fromVarbit(client.getVarbitValue(fields[5])); }
     }
 
-    private static final SailingPorts PORTS = new SailingPorts();
-
-    private final Map<Integer, String> names = new HashMap<>();
+    private static final Map<Integer, String> names = new HashMap<>(Map.of(PORT_CAPSIZED, "capsized", PORT_BOTTLED, "in a bottle"));
     /** Packed mooring land tiles per port id; first entry is the primary berth. */
-    private final Map<Integer, List<Integer>> moorings = new HashMap<>();
+    private static final Map<Integer, List<Integer>> moorings = new HashMap<>();
 
-    private SailingPorts() {
+    private SailingPorts() { }
+
+    static {
         try {
-            forEachResourceRow("/sailing-ports.tsv", fields -> {
-                if (fields.length < 4) return;
+            for (String[] fields : resourceRows("/sailing-ports.tsv")) {
+                if (fields.length < 4) continue;
                 int id = Integer.parseInt(fields[0]);
                 names.putIfAbsent(id, fields[1].trim());
                 moorings.computeIfAbsent(id, k -> new ArrayList<>()).add(WorldPointUtil.packWorldPoint(
                     Integer.parseInt(fields[2]), Integer.parseInt(fields[3]), 0));
-            });
+            }
         }
-        catch (IOException | RuntimeException e) {
+        catch (RuntimeException e) {
             // A missing registry only disables boat-location awareness, never routing.
         }
     }
 
     /** Packed mooring land tiles of the port, empty for capsized/bottled/unknown ids. */
-    public static List<Integer> portMoorings(int portId) { return PORTS.moorings.getOrDefault(portId, List.of()); }
+    public static List<Integer> portMoorings(int portId) { return moorings.getOrDefault(portId, List.of()); }
 
     /** Display name for a port id; capsized/bottled and unknown ids get honest fallbacks. */
     public static String portName(int portId) {
-        if (portId == PORT_CAPSIZED) return "capsized";
-        if (portId == PORT_BOTTLED) return "in a bottle";
-        return PORTS.names.getOrDefault(portId, "port " + portId);
+        return names.getOrDefault(portId, "port " + portId);
     }
 }

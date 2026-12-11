@@ -1,4 +1,4 @@
-# Origin	Destination	menuOption menuTarget objectID	Skills	Items	Quests	Varbits	Duration	Display info	Consumable	Note
+# Origin	Destination	menuOption menuTarget objectID	Skills	Items	Quests	Varbits	Duration	Display info	Consumable	Note	Meta
 # Keldagrim <> Grand Exchange: free after speaking to Veldaban following the first boat trip (Giant Dwarf stage 10).
 3141 3504 0	2909 10174 0	Travel Trapdoor 16168				571>9	21	Keldagrim
 3140 3503 0	2909 10174 0	Travel Trapdoor 16168				571>9	21	Keldagrim
@@ -9,31 +9,31 @@
 								
 # The 21-tick ride is the baseline. Allow an estimated two extra ticks to buy a ticket from the conductor (full or charm fare).
 # Keldagrim, Ice Mountain								
-2923 10176 0	2995 9835 0	Ride Train cart 7028		COINS=150		571>9	23	Ice Mountain (buy ticket first)
-2923 10176 0	2995 9835 0	Ride Train cart 7028		COINS=75&6465=1		571>9	23	Ice Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2923 10176 0	2995 9835 0	Ride Train cart 7028		COINS=150		571>9	23	Ice Mountain (buy ticket first)			~duration
+2923 10176 0	2995 9835 0	Ride Train cart 7028		COINS=75&6465=1		571>9	23	Ice Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2923 10176 0	2995 9835 0	Ride Train cart 7028		5020=1		571>9	21	Ice Mountain (with ticket)	T
-2923 10174 0	2995 9835 0	Ride Train cart 7028		COINS=150		571>9	23	Ice Mountain (buy ticket first)
-2923 10174 0	2995 9835 0	Ride Train cart 7028		COINS=75&6465=1		571>9	23	Ice Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2923 10174 0	2995 9835 0	Ride Train cart 7028		COINS=150		571>9	23	Ice Mountain (buy ticket first)			~duration
+2923 10174 0	2995 9835 0	Ride Train cart 7028		COINS=75&6465=1		571>9	23	Ice Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2923 10174 0	2995 9835 0	Ride Train cart 7028		5020=1		571>9	21	Ice Mountain (with ticket)	T
-2995 9835 0	2909 10174 0	Ride Train cart 7029		COINS=150		571>9	23	Keldagrim (buy ticket first)
-2995 9835 0	2909 10174 0	Ride Train cart 7029		COINS=75&6465=1		571>9	23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2995 9835 0	2909 10174 0	Ride Train cart 7029		COINS=150		571>9	23	Keldagrim (buy ticket first)			~duration
+2995 9835 0	2909 10174 0	Ride Train cart 7029		COINS=75&6465=1		571>9	23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2995 9835 0	2909 10174 0	Ride Train cart 7029		5021=1		571>9	21	Keldagrim (with ticket)	T
-2995 9837 0	2909 10174 0	Ride Train cart 7029		COINS=150		571>9	23	Keldagrim (buy ticket first)
-2995 9837 0	2909 10174 0	Ride Train cart 7029		COINS=75&6465=1		571>9	23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2995 9837 0	2909 10174 0	Ride Train cart 7029		COINS=150		571>9	23	Keldagrim (buy ticket first)			~duration
+2995 9837 0	2909 10174 0	Ride Train cart 7029		COINS=75&6465=1		571>9	23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2995 9837 0	2909 10174 0	Ride Train cart 7029		5021=1		571>9	21	Keldagrim (with ticket)	T
 								
 # Keldagrim, White Wolf Mountain								
-2919 10170 0	2876 9868 0	Ride Train cart 7028		COINS=100	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (buy ticket first)
-2919 10170 0	2876 9868 0	Ride Train cart 7028		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2919 10170 0	2876 9868 0	Ride Train cart 7028		COINS=100	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (buy ticket first)			~duration
+2919 10170 0	2876 9868 0	Ride Train cart 7028		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2919 10170 0	2876 9868 0	Ride Train cart 7028		5022=1	The Giant Dwarf;Fishing Contest		21	White Wolf Mountain (with ticket)	T
-2919 10168 0	2876 9868 0	Ride Train cart 7028		COINS=100	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (buy ticket first)
-2919 10168 0	2876 9868 0	Ride Train cart 7028		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2919 10168 0	2876 9868 0	Ride Train cart 7028		COINS=100	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (buy ticket first)			~duration
+2919 10168 0	2876 9868 0	Ride Train cart 7028		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	White Wolf Mountain (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2919 10168 0	2876 9868 0	Ride Train cart 7028		5022=1	The Giant Dwarf;Fishing Contest		21	White Wolf Mountain (with ticket)	T
-2876 9868 0	2909 10174 0	Ride Train cart 7030		COINS=100	The Giant Dwarf;Fishing Contest		23	Keldagrim (buy ticket first)
-2876 9868 0	2909 10174 0	Ride Train cart 7030		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2876 9868 0	2909 10174 0	Ride Train cart 7030		COINS=100	The Giant Dwarf;Fishing Contest		23	Keldagrim (buy ticket first)			~duration
+2876 9868 0	2909 10174 0	Ride Train cart 7030		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2876 9868 0	2909 10174 0	Ride Train cart 7030		5023=1	The Giant Dwarf;Fishing Contest		21	Keldagrim (with ticket)	T
-2874 9868 0	2909 10174 0	Ride Train cart 7030		COINS=100	The Giant Dwarf;Fishing Contest		23	Keldagrim (buy ticket first)
-2874 9868 0	2909 10174 0	Ride Train cart 7030		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.
+2874 9868 0	2909 10174 0	Ride Train cart 7030		COINS=100	The Giant Dwarf;Fishing Contest		23	Keldagrim (buy ticket first)			~duration
+2874 9868 0	2909 10174 0	Ride Train cart 7030		COINS=50&6465=1	The Giant Dwarf;Fishing Contest		23	Keldagrim (charm fare)		Wear the ring of charos (a) to buy a half-price ticket.	~duration
 2874 9868 0	2909 10174 0	Ride Train cart 7030		5023=1	The Giant Dwarf;Fishing Contest		21	Keldagrim (with ticket)	T
 								
 # Lovakengj Minecart Network (20 Coins before The Forsaken Tower varbit 7796=11)								

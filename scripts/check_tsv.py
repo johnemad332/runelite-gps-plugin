@@ -33,9 +33,9 @@ import sys
 import glob
 
 # ---------------------------------------------------------------------------
-# Constants matching TransportRecord.Fields and destination TSV headers
+# Column names read by the transport and destination TSV loaders
 # ---------------------------------------------------------------------------
-BOAT_SLOT_FIELDS = {"owned", "port", "namePrefix", "nameDescriptor", "nameNoun", "hull"}
+BOAT_SLOT_FIELDS = {"owned", "port", "namePrefix", "nameDescriptor", "nameNoun", "hull", "focus"}
 
 BEARING_FIELDS = {"searchOrder", "stepX", "stepY", "headingX", "headingY"}
 

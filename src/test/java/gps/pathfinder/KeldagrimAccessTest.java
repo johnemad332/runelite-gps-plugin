@@ -88,6 +88,17 @@ public class KeldagrimAccessTest
 	}
 
 	@Test
+	public void theRingOfCharosHalvesTheFare()
+	{
+		int ice = WorldPointUtil.packWorldPoint(2995, 9835, 0);
+		ItemContainer inventory = mock(ItemContainer.class);
+		when(client.getItemContainer(InventoryID.INV)).thenReturn(inventory);
+		when(inventory.getItems()).thenReturn(new Item[]{new Item(ItemID.COINS, 75), new Item(ItemID.RING_OF_CHAROS_UNLOCKED, 1)});
+		setStage(10);
+		assertTrue(cartTo(ice, STATION).filter(row -> row.hasDisplayInfo("(charm fare)")).isPresent());
+	}
+
+	@Test
 	public void twoDiscountTicketsCost150AndPreserveTheRing()
 	{
 		int ice = WorldPointUtil.packWorldPoint(2995, 9835, 0);
@@ -180,7 +191,9 @@ public class KeldagrimAccessTest
 		Pathfinder search = new Pathfinder(config, start, Set.of(landing));
 		search.run();
 		List<PathStep> path = search.getPath();
+		assertEquals(start, path.get(0).getPackedPosition());
 		assertEquals(landing, path.get(path.size() - 1).getPackedPosition());
+		assertEquals("Only the cart changes location", 2L, path.stream().map(PathStep::getPackedPosition).distinct().count());
 		assertTrue(path.stream().anyMatch(step -> step.getTransport() != null
 			&& step.getTransport().isType(TransportType.MINECART) && step.getPackedPosition() == landing));
 	}
