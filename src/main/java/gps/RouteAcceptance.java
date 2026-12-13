@@ -121,9 +121,11 @@ final class RouteAcceptance {
 
     /** Whether the route starts by disembarking at a port. */
     static boolean portFirst(RouteOption route) {
-        List<TeleportMethod> methods = route.getMethods();
-        return !methods.isEmpty() && TransportType.SAILING.equals(methods.get(0).getType()) && methods.get(0).getDisplayInfo() != null
-            && methods.get(0).getDisplayInfo().startsWith("Disembark");
+        return !route.isWalkOnly() && disembarks(route.getMethods().get(0));
+    }
+
+    static boolean disembarks(TeleportMethod method) {
+        return method.getType() == TransportType.SAILING && method.label().startsWith("Disembark");
     }
 
     /** The index of the only port-first route on the page, or -1 when there is none or several. */
@@ -140,10 +142,7 @@ final class RouteAcceptance {
 
     /** Whether any shown route already starts by disembarking at a port. */
     static boolean hasPortFirstRoute(List<RouteOption> routes) {
-        for (var route : routes) {
-            if (portFirst(route)) return true;
-        }
-        return false;
+        return routes.stream().anyMatch(RouteAcceptance::portFirst);
     }
 
     /**

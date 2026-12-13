@@ -47,4 +47,28 @@ public class DestinationRemapTest
 		int belowTemple = WorldPointUtil.packWorldPoint(2139, 4647, 0);
 		assertEquals(belowTemple, Destinations.remapTemplateOnlyZones(belowTemple));
 	}
+
+	@Test
+	public void bothInfernoSearchesEndAtTheAccessibleRim()
+	{
+		int start = WorldPointUtil.packWorldPoint(3221, 3218, 0);
+		int entrance = WorldPointUtil.packWorldPoint(2496, 5119, 0);
+		var config = RegularWorld.planner();
+		var places = Destinations.searchable(config.getTransportsPacked(true));
+		for (String query : Set.of("Inferno", "The Inferno"))
+		{
+			var match = DestinationSearchView.rank(places, query, start).get(0);
+			assertEquals(query, match.name);
+			var targets = Destinations.walkableTargets(config.getMap(), match.packedPosition, config::isTransportOrigin);
+			var finder = new gps.pathfinder.Pathfinder(config, start, targets);
+			finder.run();
+			org.junit.Assert.assertTrue(query, finder.getResult().isReached());
+			assertEquals(Set.of(entrance), targets);
+		}
+		for (int pin : Set.of(WorldPointUtil.packWorldPoint(2272, 5337, 0), WorldPointUtil.packWorldPoint(2496, 5122, 0)))
+		{
+			assertEquals(entrance, Destinations.remapTemplateOnlyZones(pin));
+			assertEquals(pin + 1, Destinations.remapTemplateOnlyZones(pin + 1));
+		}
+	}
 }

@@ -486,7 +486,15 @@ public class TeleportChoicesTest
 			var choices = TestRoutePages.load(service, START, targets, off, OWNED_INVENTORY, 1, false, 2,
 				(rs, catalog, unavailable, done) -> { if (done) status.putAll(unavailable); });
 			assertEquals(method, 2, choices.size());
-			assertEquals(method, 1, RouteCardGroup.of(choices, status, r -> 0).size());
+			var groups = RouteCardGroup.of(choices, status, r -> 0);
+			assertEquals(method, 1, groups.size());
+			if (city.equals("Cemetery"))
+			{
+				// Even though both times round up to three seconds, keep the 0.3 second difference.
+				assertTrue(groups.get(0).separateTimes);
+				assertEquals("2.4s", groups.get(0).time(choices.get(0)));
+				assertEquals("2.7s", groups.get(0).time(choices.get(1)));
+			}
 			for (var choice : choices)
 			{
 				assertTrue(method, choice.isReached());
@@ -497,7 +505,14 @@ public class TeleportChoicesTest
 		var routes = page(START, target, OWNED_INVENTORY, 1);
 		assertEquals(city, 2, routes.size());
 		assertEquals(city, 1, cards(routes).size());
-		assertTrue(city, cards(routes).get(0).separateTimes);
+		if (city.equals("Cemetery"))
+		{
+			// This midpoint is exactly one step from each of the two distinct landing tiles.
+			assertEquals(9, routes.get(0).getRawCost());
+			assertEquals(9, routes.get(1).getRawCost());
+			assertFalse(cards(routes).get(0).separateTimes);
+		}
+		else assertTrue(city, cards(routes).get(0).separateTimes);
 		assertEquals(city, 1, cards(List.of(routes.get(1), routes.get(0))).size());
 		assertTrue(routes.stream().allMatch(RouteOption::isReached));
 		assertEquals(Set.of(row(tablet).getDestination(), row(spell).getDestination()), routes.stream()
@@ -567,6 +582,68 @@ public class TeleportChoicesTest
 			assertEquals(1, routes.size());
 			assertEquals(choice, routes.get(0).getMethods().get(0).label());
 			assertTrue(routes.get(0).isReached());
+		}
+	}
+
+	@Test
+	public void bankAndPackedKeepBothCivitasLandingsThroughTheSameQuetzal() throws Exception
+	{
+		int start = packWorldPoint(3158, 3486, 0);
+		int destination = packWorldPoint(1450, 3190, 0);
+		String tablet = "Civitas illa Fortis tablet", spell = "Civitas illa Fortis Teleport";
+		bag = new Item[0];
+		live.setBankSnapshot(new Item[]{new Item(28824, 1), new Item(3053, 1), new Item(563, 2)});
+		when(client.getVarpValue(302)).thenReturn(61);
+		off = Set.of();
+		for (int limit : List.of(1, 10))
+		{
+			var status = new HashMap<TeleportMethod, MethodAvailability>();
+			var routes = TestRoutePages.load(service, start, Destinations.walkableTargets(live.getMap(), destination,
+				live::isTransportOrigin), off, ALL_EVERYTHING, limit, false, 2,
+				(rs, catalog, unavailable, done) -> { if (done) status.putAll(unavailable); });
+			var groups = RouteCardGroup.of(routes, status, r -> 0).stream()
+				.filter(g -> g.first.getMethods().size() == 2 && Set.of(spell, tablet).contains(g.first.getMethods().get(0).label())
+					&& "The Teomat".equals(g.first.getMethods().get(1).label())).collect(Collectors.toList());
+			assertEquals(2, groups.size());
+			assertTrue(groups.get(0).first.isUsableNow());
+			assertTrue(groups.get(1).first.isOncePacked());
+			for (var group : groups)
+			{
+				assertNotNull("the second method must survive the card limit " + limit, group.alternate);
+				assertEquals(group.first.isOncePacked() ? "21s" : "27s", group.time(group.first));
+				assertEquals(group.alternate.isOncePacked() ? "21s" : "27s", group.time(group.alternate));
+				var choices = new ArrayList<>(group.variants());
+				for (int order = 0; order < 2; order++)
+				{
+					assertEquals("With equal time and priority, withdraw one item instead of two",
+						tablet, new RoutePreferences(Set.of(), () -> false, null).sorted(choices).get(0).getMethods().get(0).label());
+					Collections.reverse(choices);
+				}
+				for (var route : group.variants())
+				{
+					boolean tab = tablet.equals(route.getMethods().get(0).label());
+					boolean packed = route.isOncePacked();
+					var path = route.getPath();
+					assertEquals(packWorldPoint(1681, tab ? 3133 : 3136, 0), path.get(route.methodEdgeAt(0)).getPackedPosition());
+					assertEquals(packWorldPoint(1697, 3140, 0), path.get(route.methodEdgeAt(1) - 1).getPackedPosition());
+					assertEquals(packWorldPoint(1437, 3171, 0), path.get(route.methodEdgeAt(1)).getPackedPosition());
+					assertEquals(destination, RouteVerdicts.arrivalTile(route));
+					assertEquals(List.of(packed ? 0 : 4, 16), route.getWalkBeforeSteps());
+					assertEquals(25, route.getTrailingWalkSteps());
+					assertEquals(packed ? 69 : 88, route.getRawCost());
+					assertEquals(packed ? 21 : 27, route.etaSeconds());
+					assertEquals(tab ? Map.of(28824, 1) : Map.of(3053, 1, 563, 2), route.getRoundTripPickups());
+					if (packed)
+					{
+						var result = new CompletableFuture<RouteOption>();
+						service.searchPackedTrip(start, route, off, result::complete);
+						var bank = result.get(10, TimeUnit.SECONDS);
+						assertTrue(bank.matchesPackingTip(route));
+						assertEquals(route.getRoundTripPickups(), bank.getRoundTripPickups());
+						assertTrue(groups.get(0).variants().stream().anyMatch(bank::sameJourney));
+					}
+				}
+			}
 		}
 	}
 }

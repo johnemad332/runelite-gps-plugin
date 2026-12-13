@@ -7,6 +7,9 @@
 2130	4639	2143	4656	1	2145	4647	1	Iban's Temple interior (the real one is instanced; enter by the doors)
 2615	2550	2695	2630	0	2661	2655	0	Pest Control arena: entered only through the minigame lander - targets snap to the Void Knights' Outpost
 2368	5056	2431	5119	0	2438	5168	0	TzHaar Fight Cave arena template (the fight is instanced) - targets snap to the tile north of the cave entrance in Mor Ul Rek
+# Inferno and The Inferno. Only these two map markers need the walkable south rim in Mor Ul Rek.
+2496	5122	2496	5122	0	2496	5119	0	Inferno pool marker
+2272	5337	2272	5337	0	2496	5119	0	The Inferno instance marker
 # Meaty Aura Logist, the sea charting weather troll, stands on shores and islets and is talked
 # to from the boat, so a target on her tile (Quest Helper sends it) snaps to the water beside
 # her and boat routes sail there; the walkable ring around that water still serves her on foot.

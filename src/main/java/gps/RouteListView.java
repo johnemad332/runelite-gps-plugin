@@ -245,7 +245,7 @@ final class RouteListView extends JPanel {
         var left = transparentPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         boolean hypothetical = mode == AlternativeRoutesMode.ALL_EVERYTHING && !route.isUsableNow();
         var eta = new JLabel(CLOCK.icon);
-        String suffix = packed ? " if packed" : !route.isViaBank() ? "" : group.separateTimes ? " via bank" : " with bank stop";
+        String suffix = packed ? " if packed" : route.isViaBank() ? " via bank" : "";
         eta.setIconTextGap(3);
         if (grouped && (!live || !selected)) pad(eta, 0, SHOW.icon.getIconWidth(), 0, 0);
         eta.setFont(getRunescapeBoldFont());
@@ -280,12 +280,9 @@ final class RouteListView extends JPanel {
         pad(methods, 1, 8, 5, 5);
         if (!reaches) methods.add(noteRow(sidebarText("stopsShort"), sidebarText("unreachable")));
         // Each method row reveals its OWN priority control only while the pointer is over that row.
-        int approach = 0;
         int totalSail = 0;
         for (int m = 0; m < route.getMethods().size(); m++) {
             var method = route.getMethods().get(m);
-            int walk = route.walkBefore(m);
-            approach += walk;
             if (method.getType() == SAILING && m < route.getMethodDurations().size())
                 totalSail += SailingSea.tilesFromDuration(route.getMethodDurations().get(m));
             int edge = route.methodEdgeAt(m);
@@ -295,11 +292,11 @@ final class RouteListView extends JPanel {
                 methods.add(noteRow(escapeHtml(group.label), null));
                 methods.add(teleportChoices(group, live, targets));
             }
-            else methods.add(methodRow(method, group, route, live, walk));
+            else methods.add(methodRow(method, group, route, live, m));
         }
         for (var option : live ? List.of(route) : group.variants()) {
-            int tiles = approach + option.getTrailingWalkSteps();
-            if (tiles > 0 || option.isWalkOnly() || grouped && group.first.getTrailingWalkSteps() != group.alternate.getTrailingWalkSteps()) {
+            int tiles = option.walkedTiles();
+            if (tiles > 0 || option.isWalkOnly() || grouped && group.first.walkedTiles() != group.alternate.walkedTiles()) {
                 var distance = distanceRow(tiles, false);
                 methods.add(distance);
                 if (grouped && !live) onPreview(() -> distance.setVisible(option == (group.contains(preview) ? preview : route)));
@@ -414,7 +411,7 @@ final class RouteListView extends JPanel {
             else {
                 button.setIcon(methodDot(method));
                 button.setSelectedIcon(CHECK.icon);
-                button.setIconTextGap(2);
+                button.setIconTextGap(9); // A 16px checkmark replaces the 9px dot in the same slot.
             }
             button.setHorizontalAlignment(SwingConstants.CENTER);
             button.setOpaque(true);
@@ -443,13 +440,12 @@ final class RouteListView extends JPanel {
 
         String label = sailing ? "Sail" : tiles == 0 ? "No walk" : "Walk";
         if (tiles > 0) label += sidebarText("distance", tiles, tiles == 1 ? "" : "s");
-        return detailRow(icon, label, sidebarText(sailing ? "sailing" : "walking"));
+        return detailRow(icon, wrappedLabel(label), sidebarText(sailing ? "sailing" : "walking"));
     }
 
-    private static JPanel detailRow(Component marker, String label, String tooltip) {
+    private static JPanel detailRow(Component marker, JLabel text, String tooltip) {
         var row = transparentPanel(new BorderLayout(5, 0));
         row.add(verticallyCentered(marker), WEST);
-        var text = wrappedLabel(label);
         text.setVerticalAlignment(SwingConstants.CENTER);
         text.setToolTipText(tooltip);
         row.add(text);
@@ -494,7 +490,7 @@ final class RouteListView extends JPanel {
      * is clear which method the route's bank detour is for. {@code walkBefore} tiles of walking to
      * reach the method go into the tooltip.
      */
-    private JPanel methodRow(TeleportMethod method, RouteCardGroup group, RouteOption route, boolean live, int walkBefore) {
+    private JPanel methodRow(TeleportMethod method, RouteCardGroup group, RouteOption route, boolean live, int index) {
         var dot = iconLabel(methodDot(method), method.getType() == TELEPORTATION_ITEM
             ? sidebarText(method.isConsumable() ? "charged" : "permanent") : method.category());
         MethodAvailability status = unavailable.get(method);
@@ -514,7 +510,13 @@ final class RouteListView extends JPanel {
         // No per-row step counts: the card's walk row totals every leg, and this row's tooltip
         // still carries its own walk-to-reach detail. Route rows sit without their category header,
         // so network methods name their vehicle ("Balloon to Varrock", not a bare "Varrock").
-        var row = detailRow(west, escapeHtml(method.routeLabel()), methodTooltip(method, walkBefore));
+        // Leave space for the scrollbar, card insets and priority control. Swing HTML pixels
+        // are about 1.3 layout pixels at the bundled font size.
+        int width = (Math.max(192, getWidth()) - 62 - west.getPreferredSize().width) * 3 / 4;
+        var text = smallLabel(wrapHtml(escapeHtml(method.routeLabel()), width), LIGHT_GRAY_COLOR);
+        var row = detailRow(west, text, methodTooltip(method, route.walkBefore(index)));
+        if (!live && group.alternate != null && index == group.methodIndex + 1)
+            onPreview(() -> text.setToolTipText(methodTooltip(method, (group.contains(preview) ? preview : route).walkBefore(index))));
 
         // Shows the method's CURRENT tier: near-invisible dash at rest when normal (so the row
         // stays quiet), the stacked arrows when a preference is set. Hovering the row brightens

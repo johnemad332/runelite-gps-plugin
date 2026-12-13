@@ -58,11 +58,12 @@ import static gps.transport.parser.FieldParser.POINT;
             var a = methods.get(i);
             var b = next.getMethods().get(i);
             int edge = first.methodEdgeAt(i);
-            if (edge < 0 || edge != next.methodEdgeAt(i) || first.getBankMethods().contains(a) != next.getBankMethods().contains(b)) return false;
+            int other = next.methodEdgeAt(i);
+            if (edge < 0 || other < 0 || other - edge != (index < 0 ? 0 : next.getPath().size() - first.getPath().size())
+                || first.getBankMethods().contains(a) != next.getBankMethods().contains(b)) return false;
             int left = first.getMethodDurations().get(i), right = next.getMethodDurations().get(i);
             if (a.equals(b)) {
-                // Keep the exact transport variant (charges, requirements, note) on every shared leg.
-                if (left != right || first.getPath().get(edge).getTransport() != next.getPath().get(edge).getTransport()) return false;
+                if (left != right) return false;
             }
             else {
                 name = commonLabel(a, b, left, right);
@@ -75,7 +76,7 @@ import static gps.transport.parser.FieldParser.POINT;
             || !first.sameItinerary(next, index, delta)) return false;
         alternate = next;
         methodIndex = index;
-        separateTimes = delta != 0 || methods.get(index).getDestination() != next.getMethods().get(index).getDestination();
+        separateTimes = first.getRawCost() != next.getRawCost();
         label = name;
         return true;
     }

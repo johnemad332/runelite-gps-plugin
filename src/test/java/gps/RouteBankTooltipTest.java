@@ -69,7 +69,7 @@ public class RouteBankTooltipTest
 			SwingUtilities.invokeAndWait(() -> {
 				var view = new RouteListView(plugin, (c, m) -> { });
 				view.show(List.of(trip), trip, false, true, Map.of());
-				String time = "9s" + (packed ? " if packed" : " with bank stop");
+				String time = "9s" + (packed ? " if packed" : " via bank");
 				assertTrue("The time states which trip it covers", hasLabel(view, time));
 				findMarkers(view, markers);
 			});

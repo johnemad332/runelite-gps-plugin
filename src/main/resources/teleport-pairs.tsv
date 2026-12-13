@@ -1,5 +1,5 @@
 # Same tile and timing unless specified. Duration gives direct spell ticks with a four-tick tablet.
-# Only the four explicit pairs may have separate final walks. Origin and Destination are the tablet and spell landing respectively.
+# Only the four explicit pairs may have different walks to a shared transfer or destination. Origin and Destination are the tablet and spell landing respectively.
 Display info	Spell	Title	Duration	Origin	Destination
 Teleport to House tablet (Inside)	Teleport to House (Inside)	Teleport to House (Inside)
 Teleport to House tablet (Outside Rimmington)	Teleport to House (Outside)	Teleport to House (Outside)

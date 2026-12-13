@@ -116,7 +116,9 @@ import gps.pathfinder.*;
     boolean receiptCovers(Transport row) { return !roundTripPickups.isEmpty() && RoundTripItems.tracks(row); }
 
     static final Comparator<RouteOption> FEWER_STOPS = Comparator.comparing(RouteOption::isViaBank)
-        .thenComparingInt(r -> r.methods.size()).thenComparing(RouteOption::usesSupplies);
+        .thenComparingInt(r -> r.methods.size()).thenComparing(RouteOption::usesSupplies)
+        // Only break an exact tie. Fewer distinct withdrawals do not change the bank timer.
+        .thenComparingInt(r -> r.roundTripPickups.size());
     static final Comparator<RouteOption> BY_COST = Comparator.comparingInt(RouteOption::getTotalCost).thenComparing(FEWER_STOPS);
 
     // Owned routes have a receipt from the actual variant used. Planning estimates fall back to their transport rows.
@@ -132,7 +134,7 @@ import gps.pathfinder.*;
         return spentSupplies;
     }
 
-
+    int walkedTiles() { return trailingWalkSteps + walkBeforeSteps.stream().mapToInt(Integer::intValue).sum(); }
 
     boolean fromHere(AlternativeRoutesMode mode) {
         return !oncePacked && !needsHost() && (!mode.showsPlanningRoutes() || usableNow);
@@ -157,33 +159,42 @@ import gps.pathfinder.*;
     }
 
     boolean sameJourney(RouteOption other) {
-        return methods.equals(other.methods) && methodDurations.equals(other.methodDurations) && sameItinerary(other, -1, 0);
+        return methods.equals(other.methods) && methodDurations.equals(other.methodDurations)
+            && methodEdgeIndexes.equals(other.methodEdgeIndexes) && sameItinerary(other, -1, 0);
     }
 
-    boolean walkAfter(int edge) {
-        var step = path.get(edge);
-        return reached && step.getWaitTicks() == 0 && step.getPackedPosition() == methodArrivingAt(edge).getDestination()
-            && path.subList(edge + 1, path.size()).stream()
-            .allMatch(s -> s.isWalking() && s.getTransport() == null && s.isBankVisited() == step.isBankVisited());
-    }
-
-    /** A different landing may change the final walk, never the bank approach or an onward transport. */
-    boolean sameItinerary(RouteOption other, int method, int delta) {
-        if (turnaroundIndex != other.turnaroundIndex || !methodEdgeIndexes.equals(other.methodEdgeIndexes)
-            || reached != other.reached || totalCost - rawCost != other.totalCost - other.rawCost) return false;
-        int edge = methodEdgeAt(method), end = path.size();
-        if (edge >= 0 && methods.get(method).getDestination() != other.methods.get(method).getDestination()) {
-            if (!walkAfter(edge) || !other.walkAfter(edge)
-                || path.get(edge).isBankVisited() != other.path.get(edge).isBankVisited()) return false;
-            end = edge;
+    /** Last tile before the next interaction, or the destination for a terminal walk. */
+    int walkEnd(int edge) {
+        var landing = path.get(edge);
+        if (!reached || landing.getWaitTicks() != 0 || landing.getPackedPosition() != methodArrivingAt(edge).getDestination()) return -1;
+        while (++edge < path.size()) {
+            var step = path.get(edge);
+            if (step.getTransport() != null) break;
+            if (!step.isWalking() || step.getWaitTicks() != 0 || step.isBankVisited() != landing.isBankVisited()) return -1;
         }
-        else if (end != other.path.size() || rawCost + delta != other.rawCost) return false;
-        for (int i = 0; i < end; i++) {
-            PathStep a = path.get(i), b = other.path.get(i);
-            if (a.getPackedPosition() != b.getPackedPosition() || a.getCost() + (i >= edge ? delta : 0) != b.getCost()
-                || a.getElapsedUnits() + (i == edge ? delta : 0) != b.getElapsedUnits()
-                || a.isBankVisited() != b.isBankVisited() || a.isWalking() != b.isWalking() || a.getWaitTicks() != b.getWaitTicks()
-                || (a.getTransport() != b.getTransport() && !methodEdgeIndexes.contains(i))) return false;
+        return edge - 1;
+    }
+
+    /** Compare the approach and continuation exactly. Only the walk from an approved landing may vary. */
+    boolean sameItinerary(RouteOption other, int method, int delta) {
+        if (turnaroundIndex != other.turnaroundIndex || reached != other.reached
+            || totalCost - rawCost != other.totalCost - other.rawCost) return false;
+        int edge = methodEdgeAt(method), shift = other.path.size() - path.size();
+        boolean split = edge >= 0 && methods.get(method).getDestination() != other.methods.get(method).getDestination();
+        if (!split && (shift != 0 || rawCost + delta != other.rawCost)) return false;
+        for (int i = 0, j = 0; i < path.size(); i++, j++) {
+            PathStep a = path.get(i), b = other.path.get(j);
+            if (a.isBankVisited() != b.isBankVisited() || a.isWalking() != b.isWalking() || a.getWaitTicks() != b.getWaitTicks()
+                || a.getElapsedUnits() + (i == edge ? delta : 0) != b.getElapsedUnits()) return false;
+            if (split && i == edge) {
+                i = walkEnd(i);
+                j = other.walkEnd(j);
+                if (i < 0 || j < 0 || j - i != shift || i + 1 < path.size()
+                    && path.get(i).getPackedPosition() != other.path.get(j).getPackedPosition()) return false;
+                delta = other.rawCost - rawCost;
+            }
+            else if (a.getPackedPosition() != b.getPackedPosition() || a.getCost() + (i >= edge ? delta : 0) != b.getCost()
+                || a.getTransport() != b.getTransport() && (method < 0 ? !methodEdgeIndexes.contains(i) : i != edge)) return false;
         }
         return true;
     }

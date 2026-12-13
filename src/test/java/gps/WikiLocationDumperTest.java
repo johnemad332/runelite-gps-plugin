@@ -143,10 +143,18 @@ public class WikiLocationDumperTest
 		}
 	}
 
+	@Test
+	public void ordinaryReachabilityExcludesSeasonalTravel()
+	{
+		var config = RegularWorld.config();
+		org.junit.Assert.assertFalse(gps.transport.TransportType.SEASONAL_TRANSPORTS.getEnabledGetter().apply(config));
+		org.junit.Assert.assertTrue(gps.transport.TransportType.SPIRIT_TREE.getEnabledGetter().apply(config));
+	}
+
 	/**
 	 * Resolves each candidate to its first REACHABLE pin, or drops it: instanced and cutscene zones
 	 * are walkable in the collision map but disconnected from the world graph, so a search from
-	 * Lumbridge with every transport enabled (everything-mode planning config) is the oracle. Pages
+	 * Lumbridge with regular-world travel enabled (everything-mode planning config) is the oracle. Pages
 	 * often pin an interior first and the entrance later (dungeons, altars), so every pin gets a
 	 * chance. Slow (minutes — unreachable pins each flood the map) but this only runs when
 	 * regenerating the data.
@@ -154,49 +162,7 @@ public class WikiLocationDumperTest
 	private static void resolvePins(Map<String, String> rows, Map<String, List<int[]>> candidates,
 		CollisionMap collisionMap, String today)
 	{
-		final Thread clientThread = Thread.currentThread();
-		net.runelite.api.Client client = (net.runelite.api.Client) java.lang.reflect.Proxy.newProxyInstance(
-			net.runelite.api.Client.class.getClassLoader(), new Class<?>[]{net.runelite.api.Client.class},
-			(proxy, method, args) ->
-			{
-				switch (method.getName())
-				{
-					case "getGameState":
-						return net.runelite.api.GameState.LOGGED_IN;
-					case "getClientThread":
-						return clientThread;
-					case "getBoostedSkillLevel":
-						return 99;
-					default:
-						return HybridPageFillTest.defaultValue(method.getReturnType());
-				}
-			});
-		// Everything on: booleans true (minus the restricting toggles), items ALL, best jewellery box.
-		ShortestPathConfig config = org.mockito.Mockito.mock(ShortestPathConfig.class, invocation ->
-		{
-			String name = invocation.getMethod().getName();
-			Class<?> type = invocation.getMethod().getReturnType();
-			if (type == boolean.class)
-			{
-				return !"avoidWilderness".equals(name) && !"enableSeasonalTransports".equals(name);
-			}
-			if (type == int.class)
-			{
-				return "calculationCutoff".equals(name) ? 120 : 0;
-			}
-			if (type == TeleportationItem.class)
-			{
-				return TeleportationItem.ALL;
-			}
-			if (type == JewelleryBoxTier.class)
-			{
-				return JewelleryBoxTier.ORNATE;
-			}
-			return HybridPageFillTest.defaultValue(type);
-		});
-		gps.pathfinder.PathfinderConfig planning =
-			new gps.pathfinder.TestPathfinderConfig(client, config).copyForPlanning();
-		planning.refresh();
+		var planning = RegularWorld.planner();
 
 		final int lumbridge = WorldPointUtil.packWorldPoint(3221, 3218, 0);
 		List<String> dropped = new ArrayList<>();

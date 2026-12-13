@@ -345,7 +345,7 @@ public class RouteListViewTest
 			var labels = new ArrayList<String>();
 			collectLabels(view, labels);
 			assertTrue(labels.contains("Routes (1)"));
-			String exit = PanelWidgets.wrappedLabel(box.routeLabel()).getText();
+			String exit = labels.stream().filter(text -> text != null && text.contains(box.routeLabel())).findFirst().orElseThrow();
 			assertEquals(1, Collections.frequency(labels, exit));
 			view.setSize(225, 420);
 			layoutTree(view);
@@ -392,6 +392,11 @@ public class RouteListViewTest
 					var control = visibleButton(view, caption);
 					assertTrue(caption + " is visible without opening a disclosure", control != null);
 					assertTrue(caption + " fits in the sidebar", control.getWidth() >= control.getPreferredSize().width);
+					if (control.getSelectedIcon() != null)
+					{
+						assertTrue(caption + " must reserve room for the selected checkmark",
+							control.getIcon().getIconWidth() + control.getIconTextGap() > control.getSelectedIcon().getIconWidth());
+					}
 				}
 				var tablet = visibleButton(view, "Tablet");
 				var spell = visibleButton(view, "Spell");
@@ -1004,6 +1009,112 @@ public class RouteListViewTest
 			labels.clear();
 			collectLabels(view, labels);
 			assertTrue(labels.stream().anyMatch(label -> label != null && label.contains("1 tile<")));
+		});
+	}
+
+	// Controlled transfer after the real Paddewwa landings. One walk has zero tiles,
+	// the other takes three. Their identical onward step sits at different path indexes.
+	private static RouteOption withTransfer(boolean tablet, int boardingOffset, int wait, gps.transport.Transport ride)
+	{
+		var entry = paddewwa(tablet, true);
+		var path = new ArrayList<>(entry.getPath());
+		int last = path.size() - 1;
+		if (boardingOffset != 0)
+		{
+			path.set(last, new PathStep(path.get(last).getPackedPosition() + boardingOffset, false, 13, true, null, 0, 1));
+		}
+		int cost = (tablet ? 28 : 33) + 2 * wait;
+		path.add(new PathStep(ride.getDestination(), false, cost, false, ride, wait, 20 + 2 * wait));
+		var route = new RouteOption(path, List.of(entry.getMethods().get(0), ride.method()), List.of(1, last + 1),
+			List.of(tablet ? 4 : 5, 10), cost, cost, true, Set.of(), List.of(0, tablet ? 0 : 3), 0);
+		route.markOncePacked();
+		return route;
+	}
+
+	@Test
+	public void transferPreviewUpdatesTheWalkToBoardAndKeepsDifferentJourneysApart() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			var builder = new gps.transport.Transport.TransportBuilder().type(QUETZAL).displayInfo("Station")
+				.destination(WorldPointUtil.packWorldPoint(1437, 3171, 0));
+			var ride = builder.build();
+			var tablet = withTransfer(true, 0, 0, ride);
+			var spell = withTransfer(false, 0, 0, ride);
+			for (var different : List.of(withTransfer(false, 1, 0, ride), withTransfer(false, 0, 1, ride),
+				withTransfer(false, 0, 0, builder.itemRequirements("8007=1").build())))
+			{
+				assertEquals(2, RouteCardGroup.of(List.of(tablet, different), Map.of(), r -> 0).size());
+			}
+			assertEquals(1, RouteCardGroup.of(List.of(spell, tablet), Map.of(), r -> 0).size());
+			var plugin = mock(ShortestPathPlugin.class);
+			when(plugin.getRoutesMode()).thenReturn(AlternativeRoutesMode.OWNED_PREPARED);
+			when(plugin.isGearPlanningOpen()).thenReturn(true);
+			when(plugin.getClientThread()).thenReturn(mock(net.runelite.client.callback.ClientThread.class));
+			when(plugin.getMethodPriority(any())).thenReturn(MethodPriority.NORMAL);
+			when(plugin.routeReachesTarget(any())).thenReturn(true);
+			var view = new RouteListView(plugin, (c, m) -> { });
+			view.show(List.of(tablet, spell), null, false, true, Map.of());
+			view.setSize(192, 290);
+			layoutTree(view);
+			var fast = visibleButton(view, "Tablet 8.4s");
+			var slow = visibleButton(view, "Spell 9.9s");
+			for (var choice : List.of(slow, fast, slow))
+			{
+				choice.doClick(0);
+				layoutTree(view);
+				var labels = new ArrayList<String>();
+				collectLabels(view, labels);
+				assertTrue(labels.stream().anyMatch(s -> s != null && s.contains(choice == fast ? "No walk" : "3 tiles")));
+				assertEquals(choice == slow, hasBoardingHint(view));
+			}
+			visibleButton(view, "Route via bank").doClick(0);
+			verify(plugin).selectRoute(spell, Set.of());
+		});
+	}
+
+	private static boolean hasBoardingHint(Container root)
+	{
+		for (Component child : root.getComponents())
+		{
+			if (!child.isVisible()) continue;
+			if (child instanceof JLabel && String.valueOf(((JLabel) child).getToolTipText()).contains("Walk 3 tiles")) return true;
+			if (child instanceof Container && hasBoardingHint((Container) child)) return true;
+		}
+		return false;
+	}
+
+	@Test
+	public void bankHeadingAndLongLockedMethodsFitBesideTheScrollbar() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			var plugin = mock(ShortestPathPlugin.class);
+			when(plugin.getRoutesMode()).thenReturn(AlternativeRoutesMode.ALL_EVERYTHING);
+			when(plugin.isGearPlanningOpen()).thenReturn(true);
+			when(plugin.isMissingGearIncluded()).thenReturn(true);
+			when(plugin.getClientThread()).thenReturn(mock(net.runelite.client.callback.ClientThread.class));
+			when(plugin.getMethodPriority(any())).thenReturn(MethodPriority.NORMAL);
+			when(plugin.routeReachesTarget(any())).thenReturn(true);
+			var method = new TeleportMethod(TELEPORTATION_ITEM, "Varrock tablet", 123);
+			var banked = new RouteOption(List.of(), List.of(method), List.of(), List.of(), 88, 88, true,
+				Set.of(method), List.of(4), 41);
+			banked.markUsableNow();
+			var locked = teleportMethod(TELEPORTATION_ITEM, "Ring of dueling: Fortis Colosseum");
+			var view = new RouteListView(plugin, (c, m) -> { });
+			view.show(List.of(banked, locked), banked, false, true,
+				Map.of(locked.getMethods().get(0), MethodAvailability.MISSING_ITEM));
+			view.setSize(192, 240);
+			layoutTree(view);
+			var times = new ArrayList<String>();
+			collectLabels(view, times);
+			assertTrue(times.stream().anyMatch(t -> t != null && t.startsWith("27s")));
+			assertTrue(times.stream().anyMatch(t -> t != null && t.contains("Fortis Colosseum")));
+			for (String text : times)
+			{
+				if (text == null || !(text.startsWith("27s") || text.contains("Fortis Colosseum"))) continue;
+				JLabel label = findLabel(view, text);
+				int right = SwingUtilities.convertPoint(label, label.getPreferredSize().width, 0, view).x;
+				assertTrue(text + " encroaches on the right-hand controls at " + right, right <= 154);
+			}
 		});
 	}
 }
