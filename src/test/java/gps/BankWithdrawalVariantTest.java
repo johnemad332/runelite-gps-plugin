@@ -62,7 +62,7 @@ public class BankWithdrawalVariantTest
 		List<PathStep> path = List.of(new PathStep(1, true), new PathStep(2, true, 4, false, out),
 			new PathStep(1, true, 8, false, back));
 		RouteOption route = new RouteOption(path, List.of(out.method(), back.method()), List.of(1, 2), List.of(4, 4),
-			8, 8, true, Set.of(out.method(), back.method()), List.of(0, 0), 0, 1);
+			8, 8, true, Set.of(out.method(), back.method()), List.of(), List.of(0, 0), 0, 1);
 		route.setRoundTripPickups(Map.of(563, 2));
 		assertEquals(List.of("2 × Law rune"), RouteDirections.pickupLines(plugin, route));
 	}

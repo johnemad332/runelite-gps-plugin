@@ -93,7 +93,7 @@ public class RouteListViewTest
 			when(plugin.getRoutesMode()).thenReturn(AlternativeRoutesMode.OWNED_PREPARED);
 			when(plugin.isGearPlanningOpen()).thenReturn(true);
 			var partial = costing(10);
-			var loop = new RouteOption(List.of(), List.of(), List.of(), List.of(), 20, 20, true, Set.of(), List.of(), 0, 0);
+			var loop = new RouteOption(List.of(), List.of(), List.of(), List.of(), 20, 20, true, Set.of(), List.of(), List.of(), 0, 0);
 			partial.markOncePacked();
 			loop.markOncePacked();
 			when(plugin.routeReachesTarget(loop)).thenReturn(true);
@@ -753,7 +753,11 @@ public class RouteListViewTest
 	{
 		for (Component child : root.getComponents()) {
 			if (!child.isVisible()) continue;
-			if (child instanceof AbstractButton && title.equals(((AbstractButton) child).getText())) return (AbstractButton) child;
+			if (child instanceof AbstractButton) {
+				var button = (AbstractButton) child;
+				if (title.equals(button.getText()) || button.getText() != null && button.getText().startsWith("<html>")
+					&& title.equals(button.getAccessibleContext().getAccessibleName())) return button;
+			}
 			if (child instanceof Container) {
 				AbstractButton found = visibleButton((Container) child, title);
 				if (found != null) return found;
@@ -866,5 +870,63 @@ public class RouteListViewTest
 		assertFalse("three times exactly is not past the multiple",
 			RouteListView.searchingLongerRoutes(List.of(costing(100), costing(300))));
 		assertTrue(RouteListView.searchingLongerRoutes(List.of(costing(100), costing(200), costing(301))));
+	}
+
+	private static RouteOption lassar(boolean spell, boolean packed, int walk)
+	{
+		int tile = WorldPointUtil.packWorldPoint(3004, 3470, 0);
+		int ticks = spell ? 5 : 4;
+		int cost = 2 * ticks;
+		var method = new TeleportMethod(spell ? TELEPORTATION_SPELL : TELEPORTATION_ITEM,
+			spell ? "Lassar Teleport" : "Lassar tablet", tile);
+		var path = List.of(new PathStep(0, false, 0), new PathStep(tile, false, cost, false, null, 0, cost),
+			new PathStep(tile + walk, false, cost + walk, true, null, 0, walk));
+		var route = new RouteOption(path, List.of(method), List.of(1), List.of(ticks), cost + walk, cost + walk,
+			true, Set.of(), List.of(0), walk);
+		if (packed) route.markOncePacked();
+		else route.markUsableNow();
+		return route;
+	}
+
+	@Test
+	public void bothTimesFitOnTheChoiceRowAndTheClockFollowsTheSelectedMethod() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			var plugin = mock(ShortestPathPlugin.class);
+			when(plugin.getRoutesMode()).thenReturn(AlternativeRoutesMode.OWNED_PREPARED);
+			when(plugin.isGearPlanningOpen()).thenReturn(true);
+			when(plugin.getClientThread()).thenReturn(mock(net.runelite.client.callback.ClientThread.class));
+			when(plugin.getMethodPriority(any())).thenReturn(MethodPriority.NORMAL);
+			when(plugin.routeReachesTarget(any())).thenReturn(true);
+			var view = new RouteListView(plugin, (c, m) -> { });
+			var fast = lassar(false, false, 0);
+			var slow = lassar(true, false, 0);
+			var packSpell = lassar(true, true, 1250);
+			var page = List.of(fast, slow, lassar(false, true, 1250), packSpell);
+			view.show(page, slow, false, true, Map.of());
+			var labels = new ArrayList<String>();
+			collectLabels(view, labels);
+			assertTrue(labels.contains("3.0s"));
+			assertFalse(labels.contains("Fastest"));
+			for (int width : new int[]{192, 225, 242})
+			{
+				view.setSize(width, 224);
+				layoutTree(view);
+				for (String text : List.of("Tablet 2.4s", "Spell 3.0s", "Tablet 377.4s", "Spell 378.0s"))
+				{
+					var button = visibleButton(view, text);
+					assertNotNull(text, button);
+					assertEquals(text, button.getAccessibleContext().getAccessibleName());
+					assertTrue(text + " at " + width, button.getWidth() >= button.getPreferredSize().width);
+				}
+			}
+			assertTrue(visibleButton(view, "Spell 3.0s").isSelected());
+			visibleButton(view, "Tablet 2.4s").doClick(0);
+			verify(plugin).selectRoute(fast, Set.of());
+			visibleButton(view, "Spell 378.0s").doClick(0);
+			assertNotNull(clockX(view, view, "378.0s if packed"));
+			visibleButton(view, "Route via bank").doClick(0);
+			verify(plugin).selectRoute(packSpell, Set.of());
+		});
 	}
 }

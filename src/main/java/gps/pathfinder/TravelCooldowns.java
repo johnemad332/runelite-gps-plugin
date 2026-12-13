@@ -61,7 +61,7 @@ public final class TravelCooldowns {
         return (int) Math.max(0, (left + Constants.GAME_TICK_LENGTH - 1) / Constants.GAME_TICK_LENGTH);
     }
 
-    static VarRequirement timer(Transport row) {
+    public static VarRequirement timer(Transport row) {
         for (var gate : row.getVarRequirements())
             if (gate.isVarPlayer() && gate.getCheckType() == VarCheckType.COOLDOWN_MINUTES && gate.getAlternatives() == null
                 && (gate.getId() == VarPlayerID.AIDE_TELE_TIMER || gate.getId() == VarPlayerID.SLUG2_REGIONUID)) return gate;

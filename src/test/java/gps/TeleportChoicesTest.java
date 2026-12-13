@@ -380,6 +380,94 @@ public class TeleportChoicesTest
 		var port = row("Teleport to Boat tablet — Port Sarim").method();
 		var different = new TeleportMethod(gps.transport.TransportType.TELEPORTATION_SPELL,
 			"Teleport to Boat — Catherby", port.getDestination());
-		assertNull(RouteCardGroup.commonLabel(port, different));
+		assertNull(RouteCardGroup.commonLabel(port, different, 4, 4));
+		assertNull(RouteCardGroup.commonLabel(row(BREAK).method(), row(CAST).method(), 4, 5));
+		assertEquals(7, rows.stream().filter(pair -> pair.length > 3).count());
+	}
+
+	@Test
+	public void ancientPairsRetainTheirOwnTimingOnOneCardInEitherOrder() throws Exception
+	{
+		bits.put(4070, 1);
+		for (String city : List.of("Senntisten", "Kharyrll", "Lassar", "Dareeyak", "Carrallanger", "Annakarl", "Ghorrock"))
+		{
+			String tablet = city + " tablet", spell = city + " Teleport";
+			only(tablet, spell);
+			int tile = row(spell).getDestination();
+			assertEquals(city, row(tablet).getDestination(), tile);
+			bag = runes(12775, 12776, 12777, 12778, 12779, 12780, 12782, 554, 555, 556, 563, 565, 566);
+			var routes = page(START, tile, OWNED_INVENTORY, 1);
+			assertEquals(city, 2, routes.size());
+			var fast = routes.get(0);
+			var slow = routes.get(1);
+			assertEquals(tablet, fast.getMethods().get(0).label());
+			assertEquals(spell, slow.getMethods().get(0).label());
+			assertEquals(8, fast.getRawCost());
+			assertEquals(10, slow.getRawCost());
+			assertEquals(10, slow.getTotalCost());
+			assertEquals(List.of(5), slow.getMethodDurations());
+			assertSame(slow, cards(routes).get(0).alternate);
+			assertSame(fast, cards(List.of(slow, fast)).get(0).alternate);
+			only(spell);
+			assertTrue(city, slow.sameJourney(page(START, tile, OWNED_INVENTORY, 1).get(0)));
+			only(tablet);
+			assertTrue(city, fast.sameJourney(page(START, tile, OWNED_INVENTORY, 1).get(0)));
+		}
+	}
+
+	@Test
+	public void ancientChoicePricesTheWholeBankAndWalkAndCannotSubstituteSwap() throws Exception
+	{
+		String spell = "Lassar Teleport", tablet = "Lassar tablet";
+		only(spell, tablet);
+		bits.put(4070, 1);
+		bag = new Item[0];
+		live.setBankSnapshot(runes(12780, 555, 563));
+		int tile = row(spell).getDestination();
+		var card = cards(page(START, tile, OWNED_WITH_BANK, 1)).get(0);
+		assertNotNull(card.alternate);
+		assertEquals(23, card.first.getRawCost());
+		assertEquals(25, card.alternate.getRawCost());
+		assertEquals(Map.of(12780, 1), card.first.getRoundTripPickups());
+		assertEquals(Map.of(563, 2, 555, 4), card.alternate.getRoundTripPickups());
+		var packed = page(START, tile, OWNED_PREPARED, 10).stream().filter(RouteOption::isOncePacked).collect(Collectors.toList());
+		assertEquals(2, packed.size());
+		assertEquals(1, cards(packed).size());
+		bag = runes(12780, 555, 563, 9075, 564);
+		int walk = packWorldPoint(3006, 3472, 0);
+		var onward = cards(page(START, walk, OWNED_INVENTORY, 1)).get(0);
+		assertTrue(onward.first.getTrailingWalkSteps() > 0);
+		assertNotNull(onward.alternate);
+		only(spell);
+		assertTrue(onward.alternate.sameJourney(page(START, walk, OWNED_INVENTORY, 1).get(0)));
+		only(spell, tablet);
+		bits.put(4070, 2);
+		var swap = page(START, tile, OWNED_INVENTORY, 10);
+		assertEquals(2, swap.size());
+		assertEquals(2, cards(swap).size());
+	}
+
+	@Test
+	public void differentLandingsKeepSeparatePathsEvenWhenBothReachTheSameNearbyTarget() throws Exception
+	{
+		when(client.getVarpValue(302)).thenReturn(61);
+		bag = runes(28824, 12781, 19619, 19627, 554, 556, 557, 563, 565, 566);
+		checkLandings("Civitas illa Fortis", 0, 1681, 3134);
+		checkLandings("Paddewwa", 1, 3098, 9882);
+		checkLandings("Salve Graveyard", 3, 3432, 3461);
+		checkLandings("Cemetery", 3, 2980, 3763);
+	}
+
+	private void checkLandings(String city, int book, int x, int y) throws Exception
+	{
+		bits.put(4070, book);
+		String tablet = city + " tablet", spell = city + " Teleport";
+		only(tablet, spell);
+		var routes = page(START, packWorldPoint(x, y, 0), OWNED_INVENTORY, 10);
+		assertEquals(city, 2, routes.size());
+		assertEquals(city, 2, cards(routes).size());
+		assertTrue(routes.stream().allMatch(RouteOption::isReached));
+		assertEquals(Set.of(row(tablet).getDestination(), row(spell).getDestination()), routes.stream()
+			.map(r -> r.getPath().get(r.methodEdgeAt(0)).getPackedPosition()).collect(Collectors.toSet()));
 	}
 }

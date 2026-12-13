@@ -61,7 +61,7 @@ public class RouteObjectHighlightTest {
 		assertSame(cape, RouteObjectHighlight.nextDeparture(route, 1));
 		assertSame(nexus, RouteObjectHighlight.nextDeparture(route, 2));
 		assertNull(RouteObjectHighlight.nextDeparture(route, 3));
-		route = new RouteOption(path, List.of(), List.of(), List.of(), 0, 0, true, Set.of(), List.of(), 0, 1);
+		route = new RouteOption(path, List.of(), List.of(), List.of(), 0, 0, true, Set.of(), List.of(), List.of(), 0, 1);
 		assertNull(RouteObjectHighlight.nextDeparture(route, 0));
 	}
 

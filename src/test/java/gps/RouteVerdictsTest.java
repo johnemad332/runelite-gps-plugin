@@ -44,7 +44,7 @@ public class RouteVerdictsTest
 		PathStep home = new PathStep(WorldPointUtil.packWorldPoint(3100, 3100, 0), false);
 		PathStep object = new PathStep(WorldPointUtil.packWorldPoint(3201, 3200, 0), false);
 		RouteOption loop = new RouteOption(List.of(home, object, home), List.of(), List.of(), List.of(), 10, 10,
-			false, Set.of(), List.of(), 0, 1);
+			false, Set.of(), List.of(), List.of(), 0, 1);
 		assertTrue(RouteVerdicts.reachesTarget(loop, Set.of(TARGET), 1));
 		assertFalse(RouteVerdicts.endTooFar(loop, Set.of(TARGET), 1));
 		assertFalse(RouteVerdicts.reachesTarget(loop, Set.of(TARGET), 0));

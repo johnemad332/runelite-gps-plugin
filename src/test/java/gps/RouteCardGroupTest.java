@@ -108,7 +108,7 @@ public class RouteCardGroupTest
 		var path = List.of(new PathStep(GE, false, 0), new PathStep(GE, true, 5, true, null),
 			new PathStep(HOUSE, true, 13), new PathStep(EDGEVILLE, true, 21), new PathStep(EDGEVILLE + 1, true, 22, true, null));
 		return new RouteOption(path, List.of(entry, exit), List.of(2, 3), List.of(4, 4),
-			22, 22, true, withdrawals, List.of(0, 0), 1, roundTrip ? 3 : -1);
+			22, 22, true, withdrawals, List.of(), List.of(0, 0), 1, roundTrip ? 3 : -1);
 	}
 
 	@Test

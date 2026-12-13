@@ -71,7 +71,7 @@ public class RouteWidgetOverlayTest {
 		assertSame(book, bank.nextMenuMethod(1));
 		assertNull(bank.nextMenuMethod(2));
 		var loop = new RouteOption(path, List.of(ring), List.of(2), List.of(3),
-			6, 6, true, Set.of(), List.of(1), 0, 1);
+			6, 6, true, Set.of(), List.of(), List.of(1), 0, 1);
 		assertNull(loop.nextMenuMethod(0));
 		assertSame(ring, loop.nextMenuMethod(1));
 	}

@@ -1,5 +1,6 @@
-# Display info is the tablet name. Spell holds the matching direct spell. Destination, timing, availability and full itinerary must also agree.
-Display info	Spell	Title
+# Destination and itinerary must match. Duration permits this direct spell time (ticks) with a four-tick tablet.
+# Otherwise both durations must match. Spellbook Swap has its own duration.
+Display info	Spell	Title	Duration
 Teleport to House tablet (Inside)	Teleport to House (Inside)	Teleport to House (Inside)
 Teleport to House tablet (Outside Rimmington)	Teleport to House (Outside)	Teleport to House (Outside)
 Teleport to House tablet (Outside Taverley)	Teleport to House (Outside)	Teleport to House (Outside)
@@ -23,13 +24,13 @@ Watchtower tablet	Watchtower Teleport	Watchtower teleport
 Watchtower tablet: Yanille	Watchtower Teleport: Yanille	Watchtower teleport to Yanille
 Trollheim tablet	Trollheim Teleport	Trollheim teleport
 Paddewwa tablet	Paddewwa Teleport	Paddewwa teleport
-Senntisten tablet	Senntisten Teleport	Senntisten teleport
-Kharyrll tablet	Kharyrll Teleport	Kharyrll teleport
-Lassar tablet	Lassar Teleport	Lassar teleport
-Dareeyak tablet	Dareeyak Teleport	Dareeyak teleport
-Carrallanger tablet	Carrallanger Teleport	Carrallanger teleport
-Annakarl tablet	Annakarl Teleport	Annakarl teleport
-Ghorrock tablet	Ghorrock Teleport	Ghorrock teleport
+Senntisten tablet	Senntisten Teleport	Senntisten teleport	5
+Kharyrll tablet	Kharyrll Teleport	Kharyrll teleport	5
+Lassar tablet	Lassar Teleport	Lassar teleport	5
+Dareeyak tablet	Dareeyak Teleport	Dareeyak teleport	5
+Carrallanger tablet	Carrallanger Teleport	Carrallanger teleport	5
+Annakarl tablet	Annakarl Teleport	Annakarl teleport	5
+Ghorrock tablet	Ghorrock Teleport	Ghorrock teleport	5
 Moonclan tablet	Moonclan Teleport	Moonclan teleport
 Ourania tablet	Ourania Teleport	Ourania teleport
 Waterbirth tablet	Waterbirth Teleport	Waterbirth teleport

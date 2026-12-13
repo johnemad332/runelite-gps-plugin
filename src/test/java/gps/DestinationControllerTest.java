@@ -346,7 +346,7 @@ public class DestinationControllerTest
 		var path = java.util.List.of(new gps.pathfinder.PathStep(partway, false), new gps.pathfinder.PathStep(BANK, false),
 			new gps.pathfinder.PathStep(HERE, false));
 		var loop = new RouteOption(path, java.util.List.of(), java.util.List.of(), java.util.List.of(), 8, 8, true,
-			Set.of(), java.util.List.of(), 0, 1);
+			Set.of(), java.util.List.of(), java.util.List.of(), 0, 1);
 		assertFalse(destination.startReturnIfAtStop(HERE, loop));
 		assertFalse(destination.startReturnIfAtStop(THERE, loop)); // A different bank candidate.
 		assertFalse(destination.startReturnIfAtStop(BANK, null)); // Still generating.
@@ -373,7 +373,7 @@ public class DestinationControllerTest
 		var path = java.util.List.of(new gps.pathfinder.PathStep(HERE, false), new gps.pathfinder.PathStep(closeBank, false),
 			new gps.pathfinder.PathStep(HERE, false));
 		var loop = new RouteOption(path, java.util.List.of(), java.util.List.of(), java.util.List.of(), 6, 6, true,
-			Set.of(), java.util.List.of(), 0, 1);
+			Set.of(), java.util.List.of(), java.util.List.of(), 0, 1);
 		assertTrue(destination.startReturnIfAtStop(closeBank, loop));
 		assertTrue(destination.isReturning());
 		assertEquals(Set.of(HERE), destination.returnArrivalTiles(5));
@@ -394,7 +394,7 @@ public class DestinationControllerTest
 		var path = java.util.List.of(new gps.pathfinder.PathStep(HERE, false), new gps.pathfinder.PathStep(BANK, false),
 			new gps.pathfinder.PathStep(HERE, false));
 		var loop = new RouteOption(path, java.util.List.of(), java.util.List.of(), java.util.List.of(), 8, 8, true,
-			Set.of(), java.util.List.of(), 0, 1);
+			Set.of(), java.util.List.of(), java.util.List.of(), 0, 1);
 		assertTrue(destination.startReturnIfAtStop(BANK, loop));
 		var packed = new RouteOption(java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(), 8, 8,
 			true, Set.of(), java.util.List.of(), 0);

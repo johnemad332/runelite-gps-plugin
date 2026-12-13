@@ -72,7 +72,7 @@ import gps.pathfinder.*;
     /**
      * DEPARTURE indexes of this route's sailing jumps: values i such that the path edge
      * path[i] -> path[i+1] is a SAILING leg. methodEdgeIndexes stores each transport edge by
-     * its ARRIVAL step (scanMethods records edge (i-1)->i as i) — an implicit convention that
+     * its ARRIVAL step (MethodScan records edge (i-1)->i as i) — an implicit convention that
      * cost us an invisible off-by-one in the overlay (every sea leg permanently dashed); this
      * method is the single place that arithmetic lives now, pinned by RouteOptionTest.
      */
@@ -98,13 +98,6 @@ import gps.pathfinder.*;
             List.of(), walkBeforeSteps, trailingWalkSteps, -1);
     }
 
-    public RouteOption(List<PathStep> path, List<TeleportMethod> methods, List<Integer> methodEdgeIndexes,
-        List<Integer> methodDurations, int totalCost, int rawCost, boolean reached, Set<TeleportMethod> bankMethods,
-        List<Integer> walkBeforeSteps, int trailingWalkSteps, int turnaroundIndex) {
-        this(path, methods, methodEdgeIndexes, methodDurations, totalCost, rawCost, reached, bankMethods,
-            List.of(), walkBeforeSteps, trailingWalkSteps, turnaroundIndex);
-    }
-
     /** Finalize the receipt of a gear suggestion before publishing it. */
     void setPackingRequirements(Set<TeleportMethod> methods, List<Transport> connectors) {
         bankMethods = Set.copyOf(methods);
@@ -123,7 +116,7 @@ import gps.pathfinder.*;
     boolean receiptCovers(Transport row) { return !roundTripPickups.isEmpty() && RoundTripItems.tracks(row); }
 
     static final Comparator<RouteOption> FEWER_STOPS = Comparator.comparing(RouteOption::isViaBank)
-        .thenComparingInt(r -> r.getMethods().size()).thenComparing(RouteOption::usesSupplies);
+        .thenComparingInt(r -> r.methods.size()).thenComparing(RouteOption::usesSupplies);
     static final Comparator<RouteOption> BY_COST = Comparator.comparingInt(RouteOption::getTotalCost).thenComparing(FEWER_STOPS);
 
     // Owned routes have a receipt from the actual variant used. Planning estimates fall back to their transport rows.
@@ -156,23 +149,26 @@ import gps.pathfinder.*;
     /** The entire promised sequence must follow a real withdrawal on the way to the same landing. */
     boolean matchesPackingTip(RouteOption tip) {
         int bank = RouteItemCue.bankStep(this);
-        if (bank < 0 || !reached || isRoundTrip() || needsHost() || tip.getMethods().isEmpty()
+        if (bank < 0 || !reached || isRoundTrip() || needsHost() || tip.methods.isEmpty()
             || RouteVerdicts.arrivalTile(this) != RouteVerdicts.arrivalTile(tip)) return false;
         int after = 0;
         while (after < methodEdgeIndexes.size() && methodEdgeIndexes.get(after) <= bank) after++;
-        return methods.subList(after, methods.size()).equals(tip.getMethods()) && getBankTransports().containsAll(tip.getBankTransports());
+        return methods.subList(after, methods.size()).equals(tip.methods) && bankTransports.containsAll(tip.bankTransports);
     }
 
-    boolean sameJourney(RouteOption other) { return methods.equals(other.methods) && sameItinerary(other); }
+    boolean sameJourney(RouteOption other) {
+        return methods.equals(other.methods) && methodDurations.equals(other.methodDurations) && sameItinerary(other, -1, 0);
+    }
 
-    /** Compares every leg except the method identities, which each caller matches separately. */
-    boolean sameItinerary(RouteOption other) {
-        if (totalCost != other.totalCost || rawCost != other.rawCost || reached != other.reached
+    /** Only the chosen edge may take longer. Its score difference must carry through the entire remaining walk. */
+    boolean sameItinerary(RouteOption other, int edge, int delta) {
+        if (totalCost + delta != other.totalCost || rawCost + delta != other.rawCost || reached != other.reached
             || turnaroundIndex != other.turnaroundIndex || !methodEdgeIndexes.equals(other.methodEdgeIndexes)
-            || !methodDurations.equals(other.methodDurations) || path.size() != other.path.size()) return false;
+            || path.size() != other.path.size()) return false;
         for (int i = 0; i < path.size(); i++) {
             PathStep a = path.get(i), b = other.path.get(i);
-            if (a.getPackedPosition() != b.getPackedPosition() || a.getCost() != b.getCost() || a.getElapsedUnits() != b.getElapsedUnits()
+            if (a.getPackedPosition() != b.getPackedPosition() || a.getCost() + (i >= edge ? delta : 0) != b.getCost()
+                || a.getElapsedUnits() + (i == edge ? delta : 0) != b.getElapsedUnits()
                 || a.isBankVisited() != b.isBankVisited() || a.isWalking() != b.isWalking() || a.getWaitTicks() != b.getWaitTicks()
                 || (a.getTransport() != b.getTransport() && !methodEdgeIndexes.contains(i))) return false;
         }

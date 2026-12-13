@@ -265,7 +265,7 @@ import static gps.transport.TransportType.*;
         var result = finder.getResult();
         if (!result.isReached()) return null;
         var path = result.getPathSteps();
-        return scanMethods(config, path).route(path, result.getTotalCost(), true);
+        return new MethodScan(config, path).route(result.getTotalCost(), true);
     }
 
     public void shutdown() {
@@ -541,7 +541,7 @@ import static gps.transport.TransportType.*;
                 break;
             }
 
-            var scan = scanMethods(planningConfig, path);
+            var scan = new MethodScan(planningConfig, path);
             var methods = scan.methods;
 
             // A kept route nested inside this one (detour + same ending): skip it WITHOUT burning
@@ -572,7 +572,7 @@ import static gps.transport.TransportType.*;
                 g.chainExhausted = true;
                 break;
             }
-            var alternate = g.add(scan.route(path, totalCost, reached));
+            var alternate = g.add(scan.route(totalCost, reached));
             if (alternate != null) excluded.add(alternate.getMethods().get(0));
             if (tail != null) chainTailCounts.merge(tail, 1, Integer::sum);
             // The chain's first route is the cheapest; drop the concurrent walk search's ceiling to the
@@ -923,15 +923,26 @@ import static gps.transport.TransportType.*;
             if (!mode.isOwned() || roundTrip() || !route.isReached()) return null;
             for (int i : route.getMethodEdgeIndexes()) {
                 var step = route.getPath().get(i);
-                Transport row = step.getTransport();
+                var row = step.getTransport();
                 if (row == null || !row.isType(TELEPORTATION_ITEM) && !row.isType(TELEPORTATION_SPELL)) continue;
+                int adjustment = permitted.getAdditionalTransportCost(row);
                 for (var other : permitted.getUsableTeleports(step.isBankVisited())) {
-                    if (!interchangeable(row, other)) continue;
+                    if (row.getDestination() != other.getDestination() || row.getMaxWildernessLevel() != other.getMaxWildernessLevel()
+                        || RouteCardGroup.commonLabel(row.method(), other.method(), row.getDuration(), other.getDuration()) == null
+                        || adjustment != permitted.getAdditionalTransportCost(other)) continue;
+                    int delta = CostUnits.fromTicks(other.getDuration() - row.getDuration());
                     var path = new ArrayList<>(route.getPath());
-                    path.set(i, step.withTransport(other));
-                    var scan = scanMethods(permitted, path);
+                    path.set(i, step.withTransport(other, delta));
+                    if (delta != 0) {
+                        // Leave later cooldowns and clamped preference scores to an independent search.
+                        var tail = path.subList(i + 1, path.size());
+                        if (adjustment < -CostUnits.fromTicks(4)
+                            || tail.stream().anyMatch(s -> s.getTransport() != null && TravelCooldowns.timer(s.getTransport()) != null)) continue;
+                        tail.replaceAll(s -> s.withState(s.isBankVisited(), s.getCost() + delta));
+                    }
+                    var scan = new MethodScan(permitted, path);
                     if (scan.shortage) continue;
-                    var choice = scan.route(path, route.getTotalCost(), true);
+                    var choice = scan.route(route.getTotalCost() + delta, true);
                     if (new RouteCardGroup(route).pair(choice, unavailable, r -> 0)
                         && seenSignatures.add(signature(choice.getMethods()))) {
                         companions.put(route, choice);
@@ -940,13 +951,6 @@ import static gps.transport.TransportType.*;
                 }
             }
             return null;
-        }
-
-        boolean interchangeable(Transport a, Transport b) {
-            return a.getDestination() == b.getDestination() && a.getDuration() == b.getDuration()
-                && a.getMaxWildernessLevel() == b.getMaxWildernessLevel()
-                && RouteCardGroup.commonLabel(a.method(), b.method()) != null
-                && permitted.getAdditionalTransportCost(a) == permitted.getAdditionalTransportCost(b);
         }
 
         void publishOneWays() {
@@ -1232,8 +1236,8 @@ import static gps.transport.TransportType.*;
         boolean reached = result.isReached();
         int remaining = reached ? 0 : remainingDistance(path, g.ends);
         if (tooFar(reached, remaining, g.bestRemaining)) return null;
-        var scan = scanMethods(config, path);
-        return scan.methods.isEmpty() ? null : scan.route(path, result.getTotalCost(), reached);
+        var scan = new MethodScan(config, path);
+        return scan.methods.isEmpty() ? null : scan.route(result.getTotalCost(), reached);
     }
 
     /** Run and profile one search on a worker's config after applying that alternative's exclusions. */
@@ -1299,7 +1303,7 @@ import static gps.transport.TransportType.*;
         var result = searchAlternative(g, config, walkExclusions, Integer.MAX_VALUE, walkCeiling::get, "walk");
         var path = result.getPathSteps();
         if (path.isEmpty()) return null;
-        var scan = scanMethods(config, path);
+        var scan = new MethodScan(config, path);
         if (!scan.methods.isEmpty()) {
             // Aboard, the catalog-wide exclusion leaves the SAILING legs untouched (sea legs are
             // not catalog methods), so this search naturally yields the KEEP-SAILING route: sail
@@ -1311,7 +1315,7 @@ import static gps.transport.TransportType.*;
             if (!(planningConfig.isOnSailingBoat() && RouteOption.onlySailing(scan.methods))) return null;
         }
         boolean reached = result.isReached();
-        var route = scan.route(path, result.getTotalCost(), reached);
+        var route = scan.route(result.getTotalCost(), reached);
         // Only a walk that actually reaches the target is a valid cost ceiling; a closest-tile
         // partial walk (island target) must not constrain teleport routes that can truly get there.
         int cap = reached ? result.getTotalCost() : Integer.MAX_VALUE;
@@ -1372,11 +1376,8 @@ import static gps.transport.TransportType.*;
             var step = path.get(i);
             loop.add(step.withState(step.isBankVisited(), outward.getTotalCost() + step.getCost()));
         }
-        var scan = new MethodScan(planningConfig, loop, turn, config);
-        if (complete != null) scan.bankGated.addAll(complete.getWithdrawals());
-        var route = scan.route(loop, outward.getTotalCost() + result.getTotalCost(), outward.isReached(), turn);
-        if (complete != null) route.applySpend(complete);
-        return route;
+        return new MethodScan(planningConfig, loop, turn, config, complete)
+            .route(outward.getTotalCost() + result.getTotalCost(), outward.isReached());
     }
 
     /**
@@ -1488,88 +1489,91 @@ import static gps.transport.TransportType.*;
      * the route walks to a bank to withdraw that method's required item first — so the panel can say
      * which method the bank detour is for.
      */
-    private MethodScan scanMethods(PathfinderConfig config, List<PathStep> path) {
-        var scan = new MethodScan(config, path, -1, config);
-        RoundTripItems stock = config.getRoundTripItems();
-        if (stock != null && path.stream().anyMatch(step -> RoundTripItems.tracks(step.getTransport()))) {
-            scan.spent = new RoundTripItems(stock);
-            scan.shortage = scan.spent.spend(path, config.isItemsPacked()) != null;
-            scan.bankGated.addAll(scan.spent.getWithdrawals());
-        }
-        return scan;
-    }
-
-    /**
-     * A bank flip that unlocked nothing is not a bank stop (issues #20 / #7). The search may
-     * enter the banked state on a bank tile the path merely crosses; when no method and no
-     * connector after it needed a banked item, the flip is noise — and downstream a banked step
-     * READS as a withdrawal (the overlay's pickup hint and bank glyph, the capture JSON). The
-     * flags are cleared in place of the steps; no step is dropped, so the scan's edge indexes
-     * still line up with the path.
-     */
-    static List<PathStep> withoutIdleBankFlip(List<PathStep> path, MethodScan scan) {
-        if (path == null || !scan.bankGated.isEmpty() || !scan.bankGatedTransports.isEmpty()) return path;
-        if (path.stream().noneMatch(PathStep::isBankVisited)) return path;
-        List<PathStep> plain = new ArrayList<>(path.size());
-        for (int i = 0; i < path.size(); i++) {
-            var step = path.get(i);
-            boolean idle = i > 0 && step.isBankVisited() && !path.get(i - 1).isBankVisited()
-                && step.getPackedPosition() == path.get(i - 1).getPackedPosition() && step.isWalking();
-            plain.add(idle ? new PathStep(step.getPackedPosition(), false, step.getCost(), true, null, 0, 0)
-                : step.isBankVisited() ? step.withState(false, step.getCost()) : step);
-        }
-        return plain;
-    }
-
     private static final class MethodScan {
-        private final List<TeleportMethod> methods = new ArrayList<>();
-        private final List<Integer> methodEdges = new ArrayList<>();
-        private final List<Integer> methodDurations = new ArrayList<>();
-        private final Set<TeleportMethod> bankGated = new LinkedHashSet<>();
-        private final List<Transport> bankGatedTransports = new ArrayList<>();
-        private final List<Integer> walkBefore = new ArrayList<>();
-        private int trailingWalk;
-        private final boolean packed;
-        private RoundTripItems spent;
-        private boolean shortage;
+        final List<TeleportMethod> methods = new ArrayList<>();
+        final List<Integer> methodEdges = new ArrayList<>();
+        final List<Integer> methodDurations = new ArrayList<>();
+        final Set<TeleportMethod> bankGated = new LinkedHashSet<>();
+        final List<Transport> bankGatedTransports = new ArrayList<>();
+        final List<Integer> walkBefore = new ArrayList<>();
+        int trailingWalk;
+        final boolean packed;
+        RoundTripItems spent;
+        boolean shortage;
 
-        MethodScan(PathfinderConfig outbound, List<PathStep> path, int turn, PathfinderConfig returning) {
+        final List<PathStep> path;
+        final int turn;
+
+        MethodScan(PathfinderConfig config, List<PathStep> path) {
+            this(config, path, -1, config, config.getRoundTripItems());
+        }
+
+        MethodScan(PathfinderConfig outbound, List<PathStep> path, int turn, PathfinderConfig returning, RoundTripItems stock) {
+            this.path = path;
+            this.turn = turn;
             packed = outbound.isItemsPacked();
-            for (int i = 1; path != null && i < path.size(); i++) {
-                PathfinderConfig config = i <= turn ? outbound : returning;
+            for (int i = 1; i < path.size(); i++) {
+                var config = i <= turn ? outbound : returning;
                 var from = path.get(i - 1);
                 var to = path.get(i);
                 boolean bankVisited = config.isItemsPacked() || from.isBankVisited() || to.isBankVisited();
-                Transport edgeTransport = to.getTransport();
-                boolean methodEdge = edgeTransport != null && (TeleportMethod.isMethodType(edgeTransport.getType()) || edgeTransport.getType() == SAILING);
-                boolean bankGatedEdge = bankVisited && edgeTransport != null && (methodEdge || edgeTransport.getItemRequirements() != null)
-                    && !config.getTransportAvailability(false).contains(from.getPackedPosition(), edgeTransport);
+                var row = to.getTransport();
+                boolean methodEdge = row != null && (TeleportMethod.isMethodType(row.getType()) || row.getType() == SAILING);
+                boolean bankGatedEdge = bankVisited && row != null && (methodEdge || row.getItemRequirements() != null)
+                    && !config.getTransportAvailability(false).contains(from.getPackedPosition(), row);
                 if (methodEdge) {
-                    TeleportMethod method = edgeTransport.method();
+                    var method = row.method();
                     methods.add(method);
                     methodEdges.add(i);
-                    methodDurations.add(edgeTransport.getDuration());
+                    methodDurations.add(row.getDuration());
                     walkBefore.add(trailingWalk);
                     trailingWalk = 0;
                     // Bank-gated: used in the post-bank state and not available without the bank.
                     if (bankGatedEdge) bankGated.add(method);
                 }
-                else if (bankGatedEdge) bankGatedTransports.add(edgeTransport);
+                else if (bankGatedEdge) bankGatedTransports.add(row);
                 if (to.isWalking()) trailingWalk += distanceBetween(from.getPackedPosition(), to.getPackedPosition());
+            }
+            // A completed loop already paid for both legs. Each one-way choice gets its own receipt.
+            if (stock != null && (turn >= 0 || path.stream().anyMatch(step -> RoundTripItems.tracks(step.getTransport())))) {
+                spent = turn >= 0 ? stock : new RoundTripItems(stock);
+                shortage = turn < 0 && spent.spend(path, packed) != null;
+                bankGated.addAll(spent.getWithdrawals());
             }
         }
 
         boolean viaBank() { return !packed && !bankGated.isEmpty(); }
 
-        RouteOption route(List<PathStep> path, int cost, boolean reached) { return route(path, cost, reached, -1); }
+        /**
+         * A bank flip that unlocked nothing is not a bank stop (issues #20 / #7). The search may
+         * enter the banked state on a bank tile the path merely crosses; when no method and no
+         * connector after it needed a banked item, the flip is noise — and downstream a banked step
+         * READS as a withdrawal (the overlay's pickup hint and bank glyph, the capture JSON). The
+         * flags are cleared in place of the steps; no step is dropped, so the scan's edge indexes
+         * still line up with the path.
+         */
+        private List<PathStep> withoutIdleBankFlip() {
+            if (needsItems() || path.stream().noneMatch(PathStep::isBankVisited)) return path;
+            var plain = new ArrayList<PathStep>(path.size());
+            for (int i = 0; i < path.size(); i++) {
+                var step = path.get(i);
+                boolean idle = i > 0 && step.isBankVisited() && !path.get(i - 1).isBankVisited()
+                    && step.getPackedPosition() == path.get(i - 1).getPackedPosition() && step.isWalking();
+                plain.add(idle ? new PathStep(step.getPackedPosition(), false, step.getCost(), true, null, 0, 0)
+                    : step.isBankVisited() ? step.withState(false, step.getCost()) : step);
+            }
+            return plain;
+        }
 
-        RouteOption route(List<PathStep> path, int cost, boolean reached, int turnaround) {
-            path = withoutIdleBankFlip(path, this);
-            int elapsed = path.stream().mapToInt(PathStep::getElapsedUnits).sum();
-            RouteOption route = new RouteOption(path, methods, methodEdges, methodDurations, cost, elapsed,
-                reached, bankGated, bankGatedTransports, walkBefore, trailingWalk, turnaround);
+        private boolean needsItems() { return !bankGated.isEmpty() || !bankGatedTransports.isEmpty(); }
+
+        RouteOption route(int cost, boolean reached) {
+            var steps = withoutIdleBankFlip();
+            int elapsed = steps.stream().mapToInt(PathStep::getElapsedUnits).sum();
+            var route = new RouteOption(steps, methods, methodEdges, methodDurations, cost, elapsed,
+                reached, bankGated, bankGatedTransports, walkBefore, trailingWalk, turn);
             if (spent != null) route.applySpend(spent);
-            if (packed && (!bankGated.isEmpty() || !bankGatedTransports.isEmpty())) route.markOncePacked();
+            if (packed && needsItems()) route.markOncePacked();
             return route;
         }
 
