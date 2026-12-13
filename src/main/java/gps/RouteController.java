@@ -7,7 +7,6 @@ import gps.pathfinder.*;
 import java.util.*;
 import javax.swing.*;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
 
 import static gps.AlternativeRoutesMode.*;
@@ -21,7 +20,7 @@ import static gps.AlternativeRoutesMode.*;
  * panel's route pick. The plugin supplies the client-bound facts (the player's tile, the tick,
  * the game state, the round-trip wish) and the collaborators.
  */
-@Slf4j @RequiredArgsConstructor @Accessors(fluent = true) final class RouteController {
+@RequiredArgsConstructor @Accessors(fluent = true) final class RouteController {
     private final ShortestPathPlugin plugin;
     private final RouteSession session;
     private final MethodExclusions exclusions;
@@ -52,10 +51,8 @@ import static gps.AlternativeRoutesMode.*;
 
     void shutdown() {
         liveRequest++;
-        gearRequest++;
+        clearGear();
         panelVisible = false;
-        suggestions = List.of();
-        gearPlanningBusy = false;
         if (gearService != null) {
             gearService.shutdown();
             gearService = null;
@@ -117,10 +114,16 @@ import static gps.AlternativeRoutesMode.*;
         repeatSearch();
     }
 
-    private void refreshGear() {
-        int request = ++gearRequest;
+    private void clearGear() {
+        gearRequest++;
         suggestions = List.of();
+        gearPlanningBusy = false;
         if (gearService != null) gearService.cancel();
+    }
+
+    private void refreshGear() {
+        clearGear();
+        int request = gearRequest;
         Set<Integer> targets = session.lastTargets();
         gearPlanningBusy = service != null && panelVisible && mode.showsPlanningRoutes() && !targets.isEmpty();
         refreshPanel();
@@ -204,11 +207,8 @@ import static gps.AlternativeRoutesMode.*;
     }
 
     private void searchFromPlayer(Set<Integer> targets, int limit) {
-        int start = plugin.altStart();
-        log.debug("[alt-routes] Find routes: target set, searchStart={}, target={}", WorldPointUtil.unpackWorldPoint(start),
-            WorldPointUtil.unpackWorldPoint(targets.iterator().next()));
         session.setLimit(limit);
-        trigger(start, targets);
+        trigger(plugin.altStart(), targets);
     }
 
     /**
@@ -328,17 +328,23 @@ import static gps.AlternativeRoutesMode.*;
      * the catalog became dirty.
      */
     boolean itemsChanged(PathfinderConfig pathfinderConfig, ItemContainer inventory, ItemContainer equipment) {
-        if (pathfinderConfig == null) {
-            catalogRefresh.markDirty();
-            return true;
-        }
-        return catalogRefresh.noteItems(pathfinderConfig.getRoutingItemDependencies().fingerprint(inventory, equipment));
+        if (pathfinderConfig != null
+            && !catalogRefresh.noteItems(pathfinderConfig.getRoutingItemDependencies().fingerprint(inventory, equipment))) return false;
+        availabilityChanged();
+        return true;
     }
 
-    /** Recheck travel methods after a supply, unlock or spellbook change. Preserve a round trip's return point. */
-    void availabilityChanged() { catalogRefresh.markDirty(); }
+    // Reject queued live, packed, pricing and gear callbacks immediately. Only the new
+    // search is debounced. Retain the chosen journey for rematching after a withdrawal.
+    void availabilityChanged() {
+        catalogRefresh.markDirty();
+        liveRequest++;
+        clearGear();
+        if (service != null) service.cancel();
+        session.resetPage(false);
+        if (panelVisible) refreshPanel();
+    }
 
-    /** Whether a catalog re-classification is pending. */
     boolean isCatalogDirty() { return catalogRefresh.isDirty(); }
 
     /** Revalidate active routes, including explicit selections, when travel items change. */

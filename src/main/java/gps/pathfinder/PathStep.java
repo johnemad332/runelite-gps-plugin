@@ -11,7 +11,7 @@ import gps.transport.Transport;
     private final int cost;
     // Set from the graph so stepping onto a teleport landing never counts as using the teleport.
     private final boolean walking;
-    private final transient Transport transport;
+    @lombok.With private final transient Transport transport;
 
     /** Time spent at the departure tile before the incoming transport became available. */
     private final int waitTicks;

@@ -275,7 +275,8 @@ public class AllBankRecommendationTest
 		}
 		assertEquals(1, page.stream().filter(r -> r.getMethods().equals(nexus.getMethods())).count());
 		var cards = RouteCardGroup.of(page, lastAvailability, r -> 0);
-		var shared = cards.stream().filter(card -> card.alternate != null && "Varrock teleport to GE".equals(card.label)).findFirst().orElseThrow();
+		var shared = cards.stream().filter(card -> card.first.isOncePacked() && card.alternate != null
+			&& "Varrock teleport to GE".equals(card.label)).findFirst().orElseThrow();
 		assertEquals(Set.of("Varrock tablet: GE", "Varrock Teleport: GE"), Set.of(
 			shared.first.getMethods().get(0).getDisplayInfo(),
 			shared.alternate.getMethods().get(0).getDisplayInfo()));

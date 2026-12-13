@@ -17,36 +17,28 @@ import static gps.transport.TransportType.*;
     static List<RouteCardGroup> of(List<RouteOption> routes, Map<TeleportMethod, MethodAvailability> unavailable,
         ToIntFunction<RouteOption> preference) {
         List<RouteCardGroup> cards = new ArrayList<>();
-        for (RouteOption next : routes) {
-            boolean paired = false;
-            for (RouteCardGroup card : cards) {
-                if (card.pair(next, unavailable, preference)) {
-                    paired = true;
-                    break;
-                }
-            }
-            if (!paired) cards.add(new RouteCardGroup(next));
+        nextRoute: for (var next : routes) {
+            for (var card : cards) if (card.pair(next, unavailable, preference)) continue nextRoute;
+            cards.add(new RouteCardGroup(next));
         }
         return cards;
     }
 
-    private static String teleportName(TeleportMethod method) {
-        String name = method.getDisplayInfo();
-        if (name == null) return null;
-        String suffix;
-        if (method.getType() == TELEPORTATION_SPELL) suffix = " Teleport";
-        else if (method.getType() == TELEPORTATION_ITEM) suffix = " tablet";
-        else return null;
-        String house = method.getType() == TELEPORTATION_SPELL ? "Teleport to House (" : "Teleport to House tablet (";
-        if (name.equals(house + "Inside)")) return "Teleport to House (Inside)";
-        if (name.startsWith(house + "Outside") && name.endsWith(")")) return "Teleport to House (Outside)";
-        String[] parts = name.split(": ", 2);
-        String base = parts[0];
-        if (!base.endsWith(suffix)) return null;
-        return base.substring(0, base.length() - suffix.length()) + " teleport" + (parts.length == 1 ? "" : " to " + parts[1]);
+    // Keep method IDs (including redirects, side of the house and port) unchanged in saved choices.
+    private static final Map<String, String[]> PAIRS = new HashMap<>();
+    static {
+        for (var row : gps.transport.parser.TsvParser.resourceRows("/teleport-pairs.tsv")) PAIRS.put(row[0], row);
     }
 
-    private boolean pair(RouteOption next, Map<TeleportMethod, MethodAvailability> unavailable, ToIntFunction<RouteOption> preference) {
+    static String commonLabel(TeleportMethod a, TeleportMethod b) {
+        if (a.getDestination() != b.getDestination()) return null;
+        if (a.getType() == TELEPORTATION_SPELL && b.getType() == TELEPORTATION_ITEM) return commonLabel(b, a);
+        if (a.getType() != TELEPORTATION_ITEM || b.getType() != TELEPORTATION_SPELL) return null;
+        var row = PAIRS.get(a.getDisplayInfo());
+        return row != null && row[1].equals(b.getDisplayInfo()) ? row[2] : null;
+    }
+
+    boolean pair(RouteOption next, Map<TeleportMethod, MethodAvailability> unavailable, ToIntFunction<RouteOption> preference) {
         var methods = first.getMethods();
         if (alternate != null || first.isRoundTrip() || next.isRoundTrip() || methods.size() != next.getMethods().size()
             || first.isViaBank() != next.isViaBank() || first.isUsableNow() != next.isUsableNow() || first.isOncePacked() != next.isOncePacked()
@@ -63,10 +55,8 @@ import static gps.transport.TransportType.*;
                 if (first.getPath().get(edge).getTransport() != next.getPath().get(edge).getTransport()) return false;
             }
             else {
-                if (index >= 0 || a.getType() == b.getType() || a.getDestination() != b.getDestination()
-                    || unavailable.get(a) != unavailable.get(b)) return false;
-                name = teleportName(a);
-                if (name == null || !name.equalsIgnoreCase(teleportName(b))) return false;
+                name = commonLabel(a, b);
+                if (index >= 0 || name == null || unavailable.get(a) != unavailable.get(b)) return false;
                 index = i;
             }
         }

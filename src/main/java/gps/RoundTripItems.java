@@ -26,6 +26,12 @@ public final class RoundTripItems {
             PER_COPY.put(Integer.parseInt(row[0]), Integer.parseInt(row[1]));
     }
 
+    static boolean tracksVarbit(int id) {
+        return BankPickupRequirements.pouchVarbit(id) || ScrollBookRows.COUNTERS.contains(id)
+            || id == BOOKOFSCROLLS_WATSON_HIGHBITS || id == BOOKOFSCROLLS_WATSON_LOWBITS
+            || id == DESERT_NARDAH_TELEPORT || id == 6035 || id == 1574;
+    }
+
     private final Map<Integer, Long> heldUses = new HashMap<>();
     private final Map<Integer, Integer> bank = new HashMap<>();
     private final Set<Integer> unmeasuredUsed = new HashSet<>();

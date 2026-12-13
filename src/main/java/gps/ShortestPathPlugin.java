@@ -427,7 +427,10 @@ public class ShortestPathPlugin extends Plugin {
         sidebar.onGameState(state);
         if (state != GameState.LOADING && state != GameState.LOGGED_IN) {
             charges.reset();
-            if (pathfinderConfig != null) pathfinderConfig.setConfirmedRespawn(null);
+            if (pathfinderConfig != null) {
+                routes.availabilityChanged();
+                pathfinderConfig.setConfirmedRespawn(null);
+            }
             forgetHouseEntry();
         }
 
@@ -471,6 +474,7 @@ public class ShortestPathPlugin extends Plugin {
     @Subscribe public void onWorldChanged(WorldChanged event) {
         forgetHouseEntry();
         if (pathfinderConfig == null) return;
+        routes.availabilityChanged();
         boatBannerService.markDirty();
         nextTick(pathfinderConfig::refresh);
     }
@@ -668,7 +672,7 @@ public class ShortestPathPlugin extends Plugin {
     private void syncBank(ItemContainer container) {
         if (bankSnapshots == null || !bankSnapshots.bankOpened(container, BankSnapshotService.isOpen(client))) return;
         refreshTravelOptions();
-        recomputeAlternatives();
+        routes.availabilityChanged();
     }
 
     @Subscribe public void onScriptPreFired(ScriptPreFired event) {
@@ -720,11 +724,11 @@ public class ShortestPathPlugin extends Plugin {
             pathfinderConfig.setConfirmedRespawn(null);
             routes.availabilityChanged();
         }
-        if (event.getVarbitId() == VarbitID.SPELLBOOK && pathfinderConfig != null) {
-            // The book showing decides which spell rows apply (a spell, or its Spellbook Swap twin):
-            // re-read it for the usable set, the item cue and the step list, and re-classify the catalog.
+        int id = event.getVarbitId();
+        if (pathfinderConfig != null && (id == VarbitID.SPELLBOOK || id == 5376 || event.getVarpId() == 302
+            || RoundTripItems.tracksVarbit(id))) {
             itemsVersion++;
-            pathfinderConfig.refresh();
+            if (id == VarbitID.SPELLBOOK) pathfinderConfig.refresh();
             routes.availabilityChanged();
         }
     }
@@ -744,6 +748,7 @@ public class ShortestPathPlugin extends Plugin {
     private boolean isLoggedIn() { return client.getGameState() == GameState.LOGGED_IN; }
 
     private void forgetCharacterTravel() {
+        routes.availabilityChanged();
         pathfinderConfig.setConfirmedRespawn(null);
         bankSnapshots.forget();
         destination.forgetCharacterTrip();

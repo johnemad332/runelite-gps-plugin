@@ -284,7 +284,7 @@ import static gps.MethodAvailability.*;
      * quests, varbits) unless {@link #planningMode} is also set. Both "All" variants set this; only
      * "Everything" also sets {@code planningMode}.
      */
-    private boolean bypassItemPossession = false;
+    @Setter private boolean bypassItemPossession = false;
     /**
      * True on the alternative-routes planning copy (not the main path config). Gates the per-mode
      * item/bank overrides applied in {@link #refresh()}.
@@ -330,7 +330,7 @@ import static gps.MethodAvailability.*;
      * Alternative-routes "owned with bank" mode: when true (and possession is not bypassed), the
      * planning copy offers teleport items in the bank and routes through a bank to pick them up.
      */
-    private boolean considerBank = false;
+    @Setter private boolean considerBank = false;
     @Getter @Setter private boolean itemsPacked;
     /**
      * Teleport methods the user has switched off in the alternative-routes panel; excluded from the
@@ -529,24 +529,10 @@ import static gps.MethodAvailability.*;
     }
 
     /**
-     * For the planning copy: whether to also consider teleport items in the bank (routing through a
-     * bank to pick them up). Ignored in full planning mode, which offers everything anyway.
-     */
-    public void setConsiderBank(boolean considerBank) { this.considerBank = considerBank; }
-
-    /**
      * Toggles whether this (planning) config bypasses character unlocks as well ({@code true} = the
      * "Everything" variant) or respects them. Takes effect on the next {@link #refresh()}.
      */
     public void setPlanningMode(boolean planningMode) { this.planningMode = planningMode; roundTripItems = null; }
-
-    /**
-     * Toggles whether item possession (and config-preference gates) are bypassed — the "All" family.
-     * Takes effect on the next {@link #refresh()}.
-     */
-    public void setBypassItemPossession(boolean bypassItemPossession) {
-        this.bypassItemPossession = bypassItemPossession;
-    }
 
     /**
      * Pure combat-level formula, extracted for testability.
@@ -1138,6 +1124,14 @@ import static gps.MethodAvailability.*;
         transportAvailabilityWithBank = baseAvailabilityWithBank.filtered(excluded, extras);
     }
 
+    boolean bankRequired;
+
+    /** Constrain the selected packed itinerary without excluding a useful approach to the bank. */
+    public void restrictAfterBank(Set<TeleportMethod> skip) {
+        bankRequired = true;
+        transportAvailabilityWithBank = transportAvailabilityWithBank.filtered(skip, List.of());
+    }
+
     public boolean avoidWilderness(int packedPosition, int packedNeighborPosition, boolean targetInWilderness) {
         return avoidWilderness && !targetInWilderness && !WildernessChecker.isInWilderness(packedPosition)
             && WildernessChecker.isInWilderness(packedNeighborPosition);
@@ -1487,7 +1481,7 @@ import static gps.MethodAvailability.*;
         if (transportItems == null) return true;
         Map<Integer, Integer> items = itemSnapshot(source);
         List<ItemRequirement> equipmentNeeds = null;
-        for (var req : transportItems.getRequirements()) {
+        for (var req : transportItems.forStock(items, Map.of(), Map.of())) {
             boolean missing = true;
             int requiredQuantity = scaledQuantity(req, coinPercent);
             if (req.getItemIds() != null) {

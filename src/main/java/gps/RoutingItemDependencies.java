@@ -1,10 +1,7 @@
 package gps;
 
-import com.google.common.collect.*;
-import com.google.common.primitives.Ints;
 import gps.pathfinder.*;
 import gps.transport.*;
-import gps.transport.requirement.*;
 import java.util.*;
 import net.runelite.api.*;
 import net.runelite.api.gameval.ItemID;
@@ -18,42 +15,45 @@ import net.runelite.api.gameval.ItemID;
  */
 public final class RoutingItemDependencies {
     /** Item id -> sorted distinct quantities at which some requirement flips. */
-    private final Map<Integer, int[]> thresholds;
+    private final Map<Integer, NavigableSet<Integer>> thresholds = new HashMap<>();
 
-    private RoutingItemDependencies(Map<Integer, int[]> thresholds) { this.thresholds = thresholds; }
+    private final Set<Integer> counted = new HashSet<>();
 
     public static RoutingItemDependencies build(Transport[] transports) {
-        SortedSetMultimap<Integer, Integer> collected = MultimapBuilder.hashKeys().treeSetValues().build();
+        var index = new RoutingItemDependencies();
         for (var transport : transports) {
-            TransportItems items = transport.getItemRequirements();
+            var items = transport.getItemRequirements();
             if (items == null) continue;
             for (var req : items.getRequirements()) {
                 // Threshold 1 is always included alongside the required quantity, so checks
                 // with presence semantics (staff substitution) are covered regardless of the
                 // possession logic's internals; extra thresholds only cost a rare false dirty.
-                collect(collected, req.getItemIds(), req.getQuantity());
-                collect(collected, req.getStaffIds(), 1);
-                collect(collected, req.getOffhandIds(), 1);
+                index.collect(req.getItemIds(), req.getQuantity());
+                // The remaining stack also funds later casts, swaps and the way back.
+                if (req.getItemIds() != null && (transport.isType(TransportType.TELEPORTATION_SPELL)
+                    || transport.isType(TransportType.TELEPORTATION_ITEM) && transport.isConsumable()))
+                    for (int id : req.getItemIds()) index.counted.add(id);
+                index.collect(req.getStaffIds(), 1);
+                index.collect(req.getOffhandIds(), 1);
             }
         }
         // Implicit requirements that appear in no transport row: fairy rings demand a wielded
         // or carried Dramen/Lunar staff (all of them here, see BankPickupRequirements.fairyRingStaves), and a
         // rune pouch in the inventory unlocks its varbit-tracked runes for spell requirements.
-        collect(collected, ItemVariations.DRAMEN_STAFF.getIds(), 1);
-        collect(collected, ItemVariations.staves(ItemVariations.DRAMEN_STAFF), 1);
-        collect(collected, ItemVariations.offhands(ItemVariations.DRAMEN_STAFF), 1);
-        for (int pouch : PathfinderConfig.RUNE_POUCHES) collected.put(pouch, 1);
+        index.collect(ItemVariations.DRAMEN_STAFF.getIds(), 1);
+        index.collect(ItemVariations.staves(ItemVariations.DRAMEN_STAFF), 1);
+        index.collect(ItemVariations.offhands(ItemVariations.DRAMEN_STAFF), 1);
+        for (int pouch : PathfinderConfig.RUNE_POUCHES) index.collect(new int[]{pouch}, 1);
 
-        Map<Integer, int[]> thresholds = new HashMap<>();
-        collected.asMap().forEach((id, quantities) -> thresholds.put(id, Ints.toArray(quantities)));
-        return new RoutingItemDependencies(thresholds);
+        return index;
     }
 
-    private static void collect(SortedSetMultimap<Integer, Integer> collected, int[] ids, int quantity) {
+    private void collect(int[] ids, int quantity) {
         if (ids == null) return;
         for (int id : ids) {
-            collected.put(id, 1);
-            if (quantity > 1) collected.put(id, quantity);
+            var counts = thresholds.computeIfAbsent(id, key -> new TreeSet<>());
+            counts.add(1);
+            if (quantity > 1) counts.add(quantity);
         }
     }
 
@@ -82,30 +82,18 @@ public final class RoutingItemDependencies {
     private long containerDigest(ItemContainer container, int tag) {
         if (container == null) return 0;
         // Duplicate un-stacked items (two dramen staffs) aggregate per id before thresholding.
-        Map<Integer, Integer> quantities = null;
-        for (var item : container.getItems()) {
-            if (item == null || !thresholds.containsKey(item.getId())) continue;
-            if (quantities == null) quantities = new HashMap<>();
-            quantities.merge(item.getId(), item.getQuantity(), Integer::sum);
-        }
-        if (quantities == null) return 0;
+        var quantities = new HashMap<Integer, Integer>();
+        BankPickupRequirements.addItems(quantities, container.getItems());
         long digest = 0;
         for (var entry : quantities.entrySet()) {
-            int[] sorted = thresholds.get(entry.getKey());
-            int met = metCount(sorted, entry.getValue());
-            if (met > 0)
-                // Commutative sum of well-mixed terms keeps the digest independent of slot order.
-                digest += mix64(((long) tag << 40) ^ ((long) entry.getKey() << 8) ^ met);
+            int id = entry.getKey(), quantity = entry.getValue();
+            if (!isRelevant(id)) continue;
+            int amount = counted.contains(id) ? quantity : thresholds.get(id).floor(quantity);
+            digest += mix64(((long) tag << 60) ^ ((long) id << 32) ^ amount);
         }
         return digest;
     }
 
-    private static int metCount(int[] sorted, int quantity) {
-        int idx = Arrays.binarySearch(sorted, quantity);
-        return idx >= 0 ? idx + 1 : -idx - 1;
-    }
-
-    /** splitmix64 finalizer; also the mixer behind the refresh's usable-transport fingerprint. */
     public static long mix64(long z) {
         z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
         z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL;

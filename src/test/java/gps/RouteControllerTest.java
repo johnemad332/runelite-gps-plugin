@@ -128,6 +128,13 @@ public class RouteControllerTest
 		verify(plugin, never()).bankForRoute(any());
 		replies.get(1).accept(null);
 		verify(plugin).bankForRoute(tip);
+
+		controller.select(tip, Set.of(TARGET));
+		controller.availabilityChanged();
+		replies.get(2).accept(null);
+		controller.select(tip, Set.of(TARGET));
+		assertEquals("stale cards cannot start another price request", 3, replies.size());
+		verify(plugin, times(1)).bankForRoute(tip);
 	}
 
 	@Test
@@ -462,5 +469,26 @@ public class RouteControllerTest
 	/** A no-op callback (checkstyle wants a block's braces on their own lines, so no inline lambda). */
 	private static void noop()
 	{
+	}
+
+	@Test
+	public void anItemChangeRejectsLateSearchResultsAndAllowsOneReplacement()
+	{
+		Client client = mock(Client.class);
+		when(plugin.getClient()).thenReturn(client);
+		when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
+		when(plugin.hasPathTargets()).thenReturn(true);
+		when(plugin.getPathTargets()).thenReturn(Set.of(TARGET));
+		when(plugin.altStart()).thenReturn(START);
+		controller.start(service);
+		controller.trigger(START, Set.of(TARGET));
+		var result = ArgumentCaptor.forClass(AlternativeRoutesService.ResultListener.class);
+		verify(service).generate(anyInt(), any(), any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), result.capture());
+		controller.itemsChanged(null, null, null);
+		result.getValue().onUpdate(List.of(), List.of(), Map.of(), true);
+		verify(plugin, never()).sortByEffectiveOrder(any());
+		controller.refreshCatalogIfDue();
+		controller.refreshCatalogIfDue();
+		verify(service, times(2)).generate(anyInt(), any(), any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
 	}
 }

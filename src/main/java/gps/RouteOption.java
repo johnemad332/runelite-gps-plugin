@@ -2,10 +2,7 @@ package gps;
 
 import gps.transport.*;
 import java.util.*;
-import lombok.Getter;
-import lombok.Setter;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import gps.pathfinder.*;
 
 /**
@@ -48,12 +45,12 @@ import gps.pathfinder.*;
      * the path includes a walk to a bank before each of these is used. Empty when the route needs no
      * bank visit. Lets the panel say <em>which</em> method the bank detour is for.
      */
-    private final Set<TeleportMethod> bankMethods;
+    @NonNull private Set<TeleportMethod> bankMethods;
     /**
      * Plain connectors (not methods) the route can only use after the bank - a jungle bush
      * needing a banked machete. Named in the withdraw step; never on the card.
      */
-    private final List<Transport> bankTransports;
+    @NonNull private List<Transport> bankTransports;
     /**
      * Tiles walked before each method, parallel to {@link #methods} (walking to a minecart, a fairy
      * ring, a bank, ...). Plain connectors along the way (doors, stairs, shortcuts) count into the leg.
@@ -103,31 +100,15 @@ import gps.pathfinder.*;
 
     public RouteOption(List<PathStep> path, List<TeleportMethod> methods, List<Integer> methodEdgeIndexes,
         List<Integer> methodDurations, int totalCost, int rawCost, boolean reached, Set<TeleportMethod> bankMethods,
-        List<Transport> bankTransports, List<Integer> walkBeforeSteps, int trailingWalkSteps) {
-        this(path, methods, methodEdgeIndexes, methodDurations, totalCost, rawCost, reached, bankMethods,
-            bankTransports, walkBeforeSteps, trailingWalkSteps, -1);
-    }
-
-    public RouteOption(List<PathStep> path, List<TeleportMethod> methods, List<Integer> methodEdgeIndexes,
-        List<Integer> methodDurations, int totalCost, int rawCost, boolean reached, Set<TeleportMethod> bankMethods,
         List<Integer> walkBeforeSteps, int trailingWalkSteps, int turnaroundIndex) {
         this(path, methods, methodEdgeIndexes, methodDurations, totalCost, rawCost, reached, bankMethods,
             List.of(), walkBeforeSteps, trailingWalkSteps, turnaroundIndex);
     }
 
-    private Set<TeleportMethod> packedMethods;
-    private List<Transport> packedConnectors;
-
+    /** Finalize the receipt of a gear suggestion before publishing it. */
     void setPackingRequirements(Set<TeleportMethod> methods, List<Transport> connectors) {
-        packedMethods = Set.copyOf(methods);
-        packedConnectors = List.copyOf(connectors);
-    }
-
-    public Set<TeleportMethod> getBankMethods() { return packedMethods == null ? bankMethods : packedMethods; }
-
-    public List<Transport> getBankTransports() {
-        if (packedConnectors != null) return packedConnectors;
-        return bankTransports == null ? List.of() : bankTransports;
+        bankMethods = Set.copyOf(methods);
+        bankTransports = List.copyOf(connectors);
     }
 
     private boolean usableNow;
@@ -218,17 +199,13 @@ import gps.pathfinder.*;
     /**
      * Whether one of this route's methods requires a bank withdrawal first (see {@link #bankMethods}).
      */
-    public boolean isViaBank() { return !oncePacked && (!bankMethods.isEmpty() || !getBankTransports().isEmpty()); }
+    public boolean isViaBank() { return !oncePacked && (!bankMethods.isEmpty() || !bankTransports.isEmpty()); }
 
     /** Whether every method is a sailing leg: the route never leaves the water system. */
     public boolean isPureSail() { return onlySailing(methods); }
 
     static boolean onlySailing(List<TeleportMethod> methods) {
-        if (methods.isEmpty()) return false;
-        for (var method : methods) {
-            if (method.getType() != TransportType.SAILING) return false;
-        }
-        return true;
+        return !methods.isEmpty() && methods.stream().allMatch(m -> m.getType() == TransportType.SAILING);
     }
 
     public boolean isWalkOnly() { return methods.isEmpty(); }
@@ -250,9 +227,7 @@ import gps.pathfinder.*;
 
     /** The method whose edge arrives at path index {@code arriveIndex}, or null when that edge is walking. */
     public TeleportMethod methodArrivingAt(int arriveIndex) {
-        for (int m = 0; m < methodEdgeIndexes.size() && m < methods.size(); m++) {
-            if (methodEdgeIndexes.get(m) == arriveIndex) return methods.get(m);
-        }
-        return null;
+        int index = methodEdgeIndexes.indexOf(arriveIndex);
+        return index < 0 || index >= methods.size() ? null : methods.get(index);
     }
 }

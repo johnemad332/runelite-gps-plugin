@@ -81,12 +81,17 @@ import java.util.function.*;
         lastStart = start;
         lastTargets = ends;
         lastLimit = limit;
-        routes.set(List.of());
-        moreLikely = false;
-        inFlight = !ends.isEmpty();
+        resetPage(!ends.isEmpty());
     }
 
-    /** A streaming update: the page so far, in effective order. The selection and the committed route stay. */
+    void resetPage(boolean searching) {
+        routes.set(List.of());
+        moreLikely = false;
+        inFlight = searching;
+        if (!searching) committed = null;
+    }
+
+    /** A provisional page leaves the chosen route available for rematching. */
     void stream(List<RouteOption> ordered) { routes.set(ordered); }
 
     /** If a new result arrives while the sidebar sorts, apply the preferences to the latest page. */
@@ -105,9 +110,7 @@ import java.util.function.*;
         moreLikely = !ordered.isEmpty() && wasMoreLikely && limit < cap;
         if (afterPickup != null || selected != null) {
             selected = afterPickup == null ? rematch(selected, ordered, progressOfSelected.getAsInt(), mode)
-                : ordered.stream().filter(r -> r.isUsableNow() && !r.isViaBank() && !r.isRoundTrip()
-                    && r.getMethods().equals(afterPickup.getMethods()) && RouteVerdicts.arrivalTile(r) == RouteVerdicts.arrivalTile(afterPickup))
-                    .findFirst().orElse(null);
+                : rematch(afterPickup, ordered, -1, mode);
             afterPickup = null;
             pickReplaced = selected == null;
         }
@@ -183,8 +186,8 @@ import java.util.function.*;
      * The route in {@code routes} equivalent to {@code previous}, matching what is LEFT of the
      * plan rather than its full history: methods whose edges the player has already crossed (per
      * {@code progress}, the reached path index) are consumed, so after riding the minecart the
-     * equivalent route is the one continuing with the remaining methods. Bank-ness only
-     * distinguishes routes while nothing is consumed yet. Null when no equivalent exists.
+     * equivalent route continues with the remaining methods. At the pickup tile a fresh
+     * carried route can take over if it reaches the same destination without banking.
      */
     static RouteOption rematch(RouteOption previous, List<RouteOption> routes, int progress) {
         return rematch(previous, routes, progress, AlternativeRoutesMode.OWNED_INVENTORY);
@@ -196,10 +199,15 @@ import java.util.function.*;
         int consumed = 0;
         while (consumed < methods.size() && consumed < edges.size() && edges.get(consumed) <= progress) consumed++;
         List<TeleportMethod> remaining = methods.subList(consumed, methods.size());
-        boolean checkBank = consumed == 0;
+        int bank = RouteItemCue.bankStep(previous);
+        boolean pickup = previous.isOncePacked() || bank >= 0 && progress >= bank && !previous.isRoundTrip();
         for (var route : routes) {
-            if (route.fromHere(mode) && (!checkBank || route.isViaBank() == previous.isViaBank()) && route.getMethods().equals(remaining))
-                return route;
+            if (!route.fromHere(mode) || !route.getMethods().equals(remaining)) continue;
+            if (pickup && !route.isViaBank()) {
+                if (route.isUsableNow() && route.isReached() && !route.isRoundTrip()
+                    && RouteVerdicts.arrivalTile(route) == RouteVerdicts.arrivalTile(previous)) return route;
+            }
+            else if (consumed > 0 || route.isViaBank() == previous.isViaBank()) return route;
         }
         return null;
     }

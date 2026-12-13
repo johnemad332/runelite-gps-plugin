@@ -193,6 +193,8 @@ import gps.transport.requirement.*;
         maxWildernessLevel = builder.maxWildernessLevel;
         objectInfo = builder.objectInfo;
         note = builder.note;
+        if (itemRequirements != null && note != null && note.startsWith("Spellbook Swap"))
+            itemRequirements = itemRequirements.withSwap(true);
         regionOverride = builder.regionOverride;
     }
 

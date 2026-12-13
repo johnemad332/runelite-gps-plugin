@@ -244,7 +244,7 @@ public class Pathfinder implements Runnable {
             if (nodeIsTile) {
                 if (wildernessLevel > 0) wildernessLevel = Math.min(wildernessLevel, WildernessChecker.level(nodePacked));
 
-                if (isTarget(nodePacked)) {
+                if (isTarget(nodePacked) && (!config.bankRequired || graph.bankVisited(node))) {
                     bestLastNode = node;
                     reachedTarget = nodePacked;
                     terminationReason = PathTerminationReason.TARGET_REACHED;

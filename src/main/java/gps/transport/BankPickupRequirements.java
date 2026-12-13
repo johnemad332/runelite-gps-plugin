@@ -22,6 +22,11 @@ import static gps.transport.parser.TsvParser.slotVarbits;
  */
 @lombok.EqualsAndHashCode(of = {"playerHas", "bankHas", "pouchRunes"}) public final class BankPickupRequirements {
     private static final int[][] POUCH_SLOTS = slotVarbits("/rune-pouch-slots.tsv");
+    public static boolean pouchVarbit(int id) {
+        for (var slot : POUCH_SLOTS) if (id == slot[0] || id == slot[1]) return true;
+        return false;
+    }
+
     private static final int[] STAVES = ItemVariations.DRAMEN_STAFF.getIds(),
         STAVES_UNTIL_LUNAR = Arrays.stream(STAVES).filter(id -> id != ItemID.LUNAR_MOONCLAN_LIMINAL_STAFF).toArray();
 
@@ -186,20 +191,8 @@ import static gps.transport.parser.TsvParser.slotVarbits;
 
     /** As above with the charter fare discount ({@code coinPercent}) applied to coin requirements. */
     public static boolean transportSatisfiedBy(Transport transport, Map<Integer, Integer> playerHas, int coinPercent) {
-        if (transport.getItemRequirements() == null) return true;
-        List<ItemRequirement> equipmentNeeds = null;
-        for (var req : transport.getItemRequirements().getRequirements()) {
-            int qty = PathfinderConfig.scaledQuantity(req, coinPercent);
-            if (qty == 0) {
-                if (hasAnyItem(playerHas, req.getItemIds(), 1)) return false;
-            }
-            else if (!hasAnyItem(playerHas, req.getItemIds(), qty)) {
-                if (req.getStaffIds() == null && req.getOffhandIds() == null) return false;
-                if (equipmentNeeds == null) equipmentNeeds = new ArrayList<>();
-                equipmentNeeds.add(req);
-            }
-        }
-        return equipmentCovers(equipmentNeeds, playerHas);
+        // With no bank the same allocation used for directions succeeds only with carried gear.
+        return new BankPickupRequirements(playerHas, null, null).pickupsFor(transport, coinPercent) != null;
     }
 
     /** The runes not supplied loose must fit a single wielded staff and a single equipped tome. */
@@ -248,7 +241,7 @@ import static gps.transport.parser.TsvParser.slotVarbits;
 
     private Map<Integer, Integer> pickupsFor(Transport transport, int coinPercent, Map<Integer, Integer> spent) {
         if (transport.getItemRequirements() == null) return Map.of();
-        List<ItemRequirement> needs = transport.getItemRequirements().getRequirements();
+        var needs = transport.getItemRequirements().forStock(playerHas, bankHas, pouchRunes);
         IntPredicate available = id -> playerHas.containsKey(id) || bankHas.containsKey(id);
         Set<Integer> staves = equipmentChoices(needs, ItemRequirement::getStaffIds, available);
         Set<Integer> offhands = equipmentChoices(needs, ItemRequirement::getOffhandIds, available);
