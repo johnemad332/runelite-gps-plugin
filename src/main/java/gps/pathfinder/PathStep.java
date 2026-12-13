@@ -1,14 +1,13 @@
 package gps.pathfinder;
 
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import gps.transport.Transport;
 
 @Getter @RequiredArgsConstructor public final class PathStep {
     private final int packedPosition;
-    private final boolean bankVisited;
+    @With private final boolean bankVisited;
     /** Cumulative routing score, including preferences. */
-    private final int cost;
+    @With private final int cost;
     // Set from the graph so stepping onto a teleport landing never counts as using the teleport.
     private final boolean walking;
     private final transient Transport transport;
@@ -32,10 +31,8 @@ import gps.transport.Transport;
     public PathStep(int packedPosition, boolean bankVisited, int cost) { this(packedPosition, bankVisited, cost, false, null); }
 
     public PathStep withTransport(Transport row, int delta) {
-        return new PathStep(packedPosition, bankVisited, cost + delta, walking, row, waitTicks, elapsedUnits + delta);
+        return new PathStep(row.getDestination(), bankVisited, cost + delta, walking, row, waitTicks, elapsedUnits + delta);
     }
-
-    public PathStep withState(boolean bank, int newCost) { return new PathStep(packedPosition, bank, newCost, walking, transport, waitTicks, elapsedUnits); }
 
     public PathStep(int packedPosition, boolean bankVisited) { this(packedPosition, bankVisited, UNKNOWN_COST); }
 

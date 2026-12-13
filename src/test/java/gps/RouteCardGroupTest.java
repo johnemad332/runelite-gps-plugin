@@ -175,4 +175,35 @@ public class RouteCardGroupTest
 		assertEquals(2, groups(tablet, sharedBankApproach(HOUSE_SPELL, GE + 2, exit)).size());
 		assertEquals(2, groups(tablet, sharedBankApproach(HOUSE_SPELL, GE + 1, builder.itemRequirements("8007=1").build())).size());
 	}
+
+	@Test
+	public void differentLandingsRequireTheCatalogTilesSharedApproachAndTwoCompleteWalks()
+	{
+		int tabletTile = WorldPointUtil.packWorldPoint(3433, 3461, 0);
+		int spellTile = WorldPointUtil.packWorldPoint(3433, 3459, 0);
+		int target = WorldPointUtil.packWorldPoint(3433, 3460, 0);
+		var tablet = new TeleportMethod(TELEPORTATION_ITEM, "Salve Graveyard tablet", tabletTile);
+		var spell = new TeleportMethod(TELEPORTATION_SPELL, "Salve Graveyard Teleport", spellTile);
+		var start = new PathStep(GE, false, 0);
+		var land = new PathStep(spellTile, false, 8);
+		var finish = new PathStep(target, false, 9, true, null);
+		var viaTablet = List.of(start, new PathStep(tabletTile, false, 8), finish);
+		var viaSpell = List.of(start, land, finish);
+		var first = trip(tablet, viaTablet, 4, Set.of());
+		assertEquals(1, groups(first, trip(spell, viaSpell, 4, Set.of())).size());
+		assertEquals(2, groups(first, trip(spell, viaTablet, 4, Set.of())).size());
+		assertEquals(2, groups(first, trip(spell, viaSpell, 5, Set.of())).size());
+		assertEquals(2, groups(first, trip(new TeleportMethod(TELEPORTATION_SPELL, "Salve Graveyard Teleport", spellTile + 1),
+			viaSpell, 4, Set.of())).size());
+		for (var invalid : List.of(
+			List.of(new PathStep(GE + 1, false, 0), land, finish),
+			List.of(start, new PathStep(spellTile, false, 8, false, null, 2), finish),
+			List.of(start, land, new PathStep(target, false, 9, false, new Transport.TransportBuilder().destination(target).build())),
+			List.of(start, land, new PathStep(target, true, 9, true, null))))
+		{
+			assertEquals(2, groups(first, trip(spell, invalid, 4, Set.of())).size());
+		}
+		var partial = new RouteOption(viaSpell, List.of(spell), List.of(1), List.of(4), 9, 9, false, Set.of(), List.of(0), 1);
+		assertEquals(2, groups(first, partial).size());
+	}
 }

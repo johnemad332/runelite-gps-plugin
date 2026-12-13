@@ -160,12 +160,25 @@ import gps.pathfinder.*;
         return methods.equals(other.methods) && methodDurations.equals(other.methodDurations) && sameItinerary(other, -1, 0);
     }
 
-    /** Only the chosen edge may take longer. Its score difference must carry through the entire remaining walk. */
-    boolean sameItinerary(RouteOption other, int edge, int delta) {
-        if (totalCost + delta != other.totalCost || rawCost + delta != other.rawCost || reached != other.reached
-            || turnaroundIndex != other.turnaroundIndex || !methodEdgeIndexes.equals(other.methodEdgeIndexes)
-            || path.size() != other.path.size()) return false;
-        for (int i = 0; i < path.size(); i++) {
+    boolean walkAfter(int edge) {
+        var step = path.get(edge);
+        return reached && step.getWaitTicks() == 0 && step.getPackedPosition() == methodArrivingAt(edge).getDestination()
+            && path.subList(edge + 1, path.size()).stream()
+            .allMatch(s -> s.isWalking() && s.getTransport() == null && s.isBankVisited() == step.isBankVisited());
+    }
+
+    /** A different landing may change the final walk, never the bank approach or an onward transport. */
+    boolean sameItinerary(RouteOption other, int method, int delta) {
+        if (turnaroundIndex != other.turnaroundIndex || !methodEdgeIndexes.equals(other.methodEdgeIndexes)
+            || reached != other.reached || totalCost - rawCost != other.totalCost - other.rawCost) return false;
+        int edge = methodEdgeAt(method), end = path.size();
+        if (edge >= 0 && methods.get(method).getDestination() != other.methods.get(method).getDestination()) {
+            if (!walkAfter(edge) || !other.walkAfter(edge)
+                || path.get(edge).isBankVisited() != other.path.get(edge).isBankVisited()) return false;
+            end = edge;
+        }
+        else if (end != other.path.size() || rawCost + delta != other.rawCost) return false;
+        for (int i = 0; i < end; i++) {
             PathStep a = path.get(i), b = other.path.get(i);
             if (a.getPackedPosition() != b.getPackedPosition() || a.getCost() + (i >= edge ? delta : 0) != b.getCost()
                 || a.getElapsedUnits() + (i == edge ? delta : 0) != b.getElapsedUnits()

@@ -280,12 +280,12 @@ final class RouteListView extends JPanel {
         pad(methods, 1, 8, 5, 5);
         if (!reaches) methods.add(noteRow(sidebarText("stopsShort"), sidebarText("unreachable")));
         // Each method row reveals its OWN priority control only while the pointer is over that row.
-        int totalWalk = route.getTrailingWalkSteps();
+        int approach = 0;
         int totalSail = 0;
         for (int m = 0; m < route.getMethods().size(); m++) {
             var method = route.getMethods().get(m);
             int walk = route.walkBefore(m);
-            totalWalk += walk;
+            approach += walk;
             if (method.getType() == SAILING && m < route.getMethodDurations().size())
                 totalSail += SailingSea.tilesFromDuration(route.getMethodDurations().get(m));
             int edge = route.methodEdgeAt(m);
@@ -297,7 +297,14 @@ final class RouteListView extends JPanel {
             }
             else methods.add(methodRow(method, group, route, live, walk));
         }
-        if (totalWalk > 0 || route.isWalkOnly()) methods.add(distanceRow(totalWalk, false));
+        for (var option : live ? List.of(route) : group.variants()) {
+            int tiles = approach + option.getTrailingWalkSteps();
+            if (tiles > 0 || option.isWalkOnly() || grouped && group.first.getTrailingWalkSteps() != group.alternate.getTrailingWalkSteps()) {
+                var distance = distanceRow(tiles, false);
+                methods.add(distance);
+                if (grouped && !live) onPreview(() -> distance.setVisible(option == (group.contains(preview) ? preview : route)));
+            }
+        }
         if (totalSail > 0) methods.add(distanceRow(totalSail, true));
         card.add(methods);
 
@@ -392,7 +399,7 @@ final class RouteListView extends JPanel {
     private JPanel teleportChoices(RouteCardGroup group, boolean live, Set<Integer> targets) {
         var choices = transparentPanel(new GridLayout(1, 2, 4, 0));
         // Keep Tablet on the left even if the planner returns the spell first on a later update.
-        for (var route : List.of(group.first, group.alternate)) {
+        for (var route : group.variants()) {
             var method = route.getMethods().get(group.methodIndex);
             String label = method.getType() == TELEPORTATION_SPELL ? "Spell" : "Tablet";
             var button = styleRouteButton(group.separateTimes ? new JToggleButton() : new JRadioButton(label));
@@ -434,8 +441,8 @@ final class RouteListView extends JPanel {
     private static JPanel distanceRow(int tiles, boolean sailing) {
         var icon = iconLabel(dot(sailing ? SAIL_DOT_COLOUR : WALK_DOT_COLOUR), sailing ? "Sailing" : "Walking");
 
-        String label = sailing ? "Sail" : "Walk";
-        if (tiles > 0) label += sidebarText("distance", tiles);
+        String label = sailing ? "Sail" : tiles == 0 ? "No walk" : "Walk";
+        if (tiles > 0) label += sidebarText("distance", tiles, tiles == 1 ? "" : "s");
         return detailRow(icon, label, sidebarText(sailing ? "sailing" : "walking"));
     }
 
@@ -458,7 +465,7 @@ final class RouteListView extends JPanel {
     // A delayed lookup can update only its own variant, including on a shared onward bank step.
     private void addBankMarkers(JComponent row, RouteCardGroup group, boolean live) {
         boolean grouped = group.alternate != null;
-        for (var variant : grouped ? List.of(group.first, group.alternate) : List.of(group.first)) {
+        for (var variant : group.variants()) {
             var marker = bankMarker(variant);
             addMarker(row, marker);
             if (grouped) onPreview(() -> marker.setVisible(variant == (live ? shownRoute : preview)));

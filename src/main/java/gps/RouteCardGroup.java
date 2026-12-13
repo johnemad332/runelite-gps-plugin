@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.function.ToIntFunction;
 import lombok.RequiredArgsConstructor;
 import static gps.transport.TransportType.*;
+import static gps.transport.parser.FieldParser.POINT;
 
 /** One sidebar card. Both original routes remain selectable when a spell and tablet share the trip. */
 @RequiredArgsConstructor final class RouteCardGroup {
@@ -29,13 +30,16 @@ import static gps.transport.TransportType.*;
     private static final Map<String, String[]> PAIRS = gps.transport.parser.TsvParser.resourceIndex("/teleport-pairs.tsv", row -> row);
 
     static String commonLabel(TeleportMethod a, TeleportMethod b, int left, int right) {
-        if (a.getDestination() != b.getDestination()) return null;
         if (a.getType() == TELEPORTATION_SPELL && b.getType() == TELEPORTATION_ITEM) return commonLabel(b, a, right, left);
         if (a.getType() != TELEPORTATION_ITEM || b.getType() != TELEPORTATION_SPELL) return null;
         var row = PAIRS.get(a.getDisplayInfo());
-        return row != null && row[1].equals(b.getDisplayInfo())
-            && (left == right || left == 4 && row.length > 3 && row[3].equals(String.valueOf(right))) ? row[2] : null;
+        if (row == null || !row[1].equals(b.getDisplayInfo())) return null;
+        if (row.length > 3 ? left != 4 || !row[3].equals(String.valueOf(right)) : left != right) return null;
+        return (row.length > 4 ? a.getDestination() == POINT.parse(row[4]) && b.getDestination() == POINT.parse(row[5])
+            : a.getDestination() == b.getDestination()) ? row[2] : null;
     }
+
+    List<RouteOption> variants() { return alternate == null ? List.of(first) : List.of(first, alternate); }
 
     String time(RouteOption route) {
         return separateTimes ? String.format(Locale.ROOT, "%.1fs", route.getRawCost() * gps.pathfinder.CostUnits.SECONDS_PER_UNIT)
@@ -68,10 +72,10 @@ import static gps.transport.TransportType.*;
             }
         }
         if (index < 0 || preference.applyAsInt(first) != preference.applyAsInt(next)
-            || !first.sameItinerary(next, first.methodEdgeAt(index), delta)) return false;
+            || !first.sameItinerary(next, index, delta)) return false;
         alternate = next;
         methodIndex = index;
-        separateTimes = delta != 0;
+        separateTimes = delta != 0 || methods.get(index).getDestination() != next.getMethods().get(index).getDestination();
         label = name;
         return true;
     }

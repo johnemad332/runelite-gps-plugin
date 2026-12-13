@@ -1,6 +1,6 @@
-# Destination and itinerary must match. Duration permits this direct spell time (ticks) with a four-tick tablet.
-# Otherwise both durations must match. Spellbook Swap has its own duration.
-Display info	Spell	Title	Duration
+# Same tile and timing unless specified. Duration gives direct spell ticks with a four-tick tablet.
+# Only the four explicit pairs may have separate final walks. Origin and Destination are the tablet and spell landing respectively.
+Display info	Spell	Title	Duration	Origin	Destination
 Teleport to House tablet (Inside)	Teleport to House (Inside)	Teleport to House (Inside)
 Teleport to House tablet (Outside Rimmington)	Teleport to House (Outside)	Teleport to House (Outside)
 Teleport to House tablet (Outside Taverley)	Teleport to House (Outside)	Teleport to House (Outside)
@@ -18,12 +18,12 @@ Lumbridge tablet	Lumbridge Teleport	Lumbridge teleport
 Camelot tablet	Camelot Teleport	Camelot teleport
 Camelot tablet: Seers'	Camelot Teleport: Seers'	Camelot teleport to Seers'
 Kourend Castle tablet	Kourend Castle Teleport	Kourend Castle teleport
-Civitas illa Fortis tablet	Civitas illa Fortis Teleport	Civitas illa Fortis teleport
+Civitas illa Fortis tablet	Civitas illa Fortis Teleport	Civitas illa Fortis teleport	4	1681 3133 0	1681 3136 0
 Ardougne tablet	Ardougne Teleport	Ardougne teleport
 Watchtower tablet	Watchtower Teleport	Watchtower teleport
 Watchtower tablet: Yanille	Watchtower Teleport: Yanille	Watchtower teleport to Yanille
 Trollheim tablet	Trollheim Teleport	Trollheim teleport
-Paddewwa tablet	Paddewwa Teleport	Paddewwa teleport
+Paddewwa tablet	Paddewwa Teleport	Paddewwa teleport	5	3100 9883 0	3097 9881 0
 Senntisten tablet	Senntisten Teleport	Senntisten teleport	5
 Kharyrll tablet	Kharyrll Teleport	Kharyrll teleport	5
 Lassar tablet	Lassar Teleport	Lassar teleport	5
@@ -43,11 +43,11 @@ Arceuus Library tablet	Arceuus Library Teleport	Arceuus Library teleport
 Draynor Manor tablet	Draynor Manor Teleport	Draynor Manor teleport
 Battlefront tablet	Battlefront Teleport	Battlefront teleport
 Mind Altar tablet	Mind Altar Teleport	Mind Altar teleport
-Salve Graveyard tablet	Salve Graveyard Teleport	Salve Graveyard teleport
+Salve Graveyard tablet	Salve Graveyard Teleport	Salve Graveyard teleport	4	3433 3461 0	3433 3459 0
 Fenkenstrain's Castle tablet	Fenkenstrain's Castle Teleport	Fenkenstrain's Castle teleport
 West Ardougne tablet	West Ardougne Teleport	West Ardougne teleport
 Harmony Island tablet	Harmony Island Teleport	Harmony Island teleport
-Cemetery tablet	Cemetery Teleport	Cemetery teleport
+Cemetery tablet	Cemetery Teleport	Cemetery teleport	4	2981 3764 0	2981 3762 0
 Barrows tablet	Barrows Teleport	Barrows teleport
 Ape Atoll tablet	Ape Atoll Teleport	Ape Atoll teleport
 Teleport to Boat tablet — Port Sarim	Teleport to Boat — Port Sarim	Teleport to Boat — Port Sarim

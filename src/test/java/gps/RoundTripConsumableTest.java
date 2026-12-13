@@ -301,7 +301,7 @@ public class RoundTripConsumableTest
 		var atBank = new PathStep(ARENA, true, 0, false, row);
 		when(bag.getItems()).thenReturn(new Item[]{new Item(995, 150)});
 		var supplies = new RoundTripItems(client, new Item[]{new Item(995, 50)}, Map.of(), 25, Map.of());
-		assertNull(supplies.spend(List.of(atBank.withState(false, 0))));
+		assertNull(supplies.spend(List.of(atBank.withBankVisited(false))));
 		assertFalse(supplies.available(row, false));
 		assertTrue(supplies.available(row, true));
 		assertNull(supplies.spend(List.of(atBank)));
@@ -341,7 +341,7 @@ public class RoundTripConsumableTest
 		assertTrue(supplies.pickups().isEmpty());
 		assertFalse(supplies.available(flight, false));
 		assertTrue(supplies.available(flight, true));
-		assertNull(supplies.spend(List.of(step.withState(true, 2))));
+		assertNull(supplies.spend(List.of(step.withBankVisited(true).withCost(2))));
 		assertEquals(Map.of(logs, 1), supplies.pickups());
 		assertFalse(supplies.available(flight, true));
 	}

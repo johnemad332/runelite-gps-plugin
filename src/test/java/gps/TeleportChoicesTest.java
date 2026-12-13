@@ -382,7 +382,8 @@ public class TeleportChoicesTest
 			"Teleport to Boat — Catherby", port.getDestination());
 		assertNull(RouteCardGroup.commonLabel(port, different, 4, 4));
 		assertNull(RouteCardGroup.commonLabel(row(BREAK).method(), row(CAST).method(), 4, 5));
-		assertEquals(7, rows.stream().filter(pair -> pair.length > 3).count());
+		assertEquals(7, rows.stream().filter(pair -> pair.length == 4).count());
+		assertEquals(4, rows.stream().filter(pair -> pair.length > 4).count());
 	}
 
 	@Test
@@ -448,26 +449,124 @@ public class TeleportChoicesTest
 	}
 
 	@Test
-	public void differentLandingsKeepSeparatePathsEvenWhenBothReachTheSameNearbyTarget() throws Exception
+	public void aShorterWalkFromHereDoesNotEraseTheSecondMethodOnATeleportCard() throws Exception
 	{
-		when(client.getVarpValue(302)).thenReturn(61);
-		bag = runes(28824, 12781, 19619, 19627, 554, 556, 557, 563, 565, 566);
-		checkLandings("Civitas illa Fortis", 0, 1681, 3134);
-		checkLandings("Paddewwa", 1, 3098, 9882);
-		checkLandings("Salve Graveyard", 3, 3432, 3461);
-		checkLandings("Cemetery", 3, 2980, 3763);
+		bits.put(4070, 1);
+		only("Lassar tablet", "Lassar Teleport");
+		bag = runes(12780, 555, 563);
+		var choices = page(packWorldPoint(2995, 3470, 0), packWorldPoint(3004, 3470, 0), OWNED_INVENTORY, 1);
+		assertEquals(2, choices.size());
+		assertEquals(1, cards(choices).size());
+		assertEquals(List.of(8, 10), choices.stream().map(RouteOption::getRawCost).collect(Collectors.toList()));
 	}
 
-	private void checkLandings(String city, int book, int x, int y) throws Exception
+	@Test
+	public void differentLandingsShareACardButKeepBothIndependentPaths() throws Exception
+	{
+		when(client.getVarpValue(302)).thenReturn(61);
+		checkLandings("Civitas illa Fortis", 0, 1681, 3134, 28824);
+		checkLandings("Paddewwa", 1, 3098, 9882, 12781);
+		checkLandings("Salve Graveyard", 3, 3432, 3461, 19619);
+		checkLandings("Cemetery", 3, 2980, 3763, 19627);
+	}
+
+	private void checkLandings(String city, int book, int x, int y, int id) throws Exception
 	{
 		bits.put(4070, book);
 		String tablet = city + " tablet", spell = city + " Teleport";
 		only(tablet, spell);
-		var routes = page(START, packWorldPoint(x, y, 0), OWNED_INVENTORY, 10);
+		var supplies = runes(id, 554, 556, 557, 563, 565, 566);
+		bag = supplies;
+		live.setBankSnapshot(new Item[0]);
+		for (String method : List.of(tablet, spell))
+		{
+			int pin = row(method).getDestination();
+			var targets = Destinations.walkableTargets(live.getMap(), pin, live::isTransportOrigin);
+			var status = new HashMap<TeleportMethod, MethodAvailability>();
+			var choices = TestRoutePages.load(service, START, targets, off, OWNED_INVENTORY, 1, false, 2,
+				(rs, catalog, unavailable, done) -> { if (done) status.putAll(unavailable); });
+			assertEquals(method, 2, choices.size());
+			assertEquals(method, 1, RouteCardGroup.of(choices, status, r -> 0).size());
+			for (var choice : choices)
+			{
+				assertTrue(method, choice.isReached());
+				assertTrue(method, targets.contains(RouteVerdicts.arrivalTile(choice)));
+			}
+		}
+		int target = packWorldPoint(x, y, 0);
+		var routes = page(START, target, OWNED_INVENTORY, 1);
 		assertEquals(city, 2, routes.size());
-		assertEquals(city, 2, cards(routes).size());
+		assertEquals(city, 1, cards(routes).size());
+		assertTrue(city, cards(routes).get(0).separateTimes);
+		assertEquals(city, 1, cards(List.of(routes.get(1), routes.get(0))).size());
 		assertTrue(routes.stream().allMatch(RouteOption::isReached));
 		assertEquals(Set.of(row(tablet).getDestination(), row(spell).getDestination()), routes.stream()
 			.map(r -> r.getPath().get(r.methodEdgeAt(0)).getPackedPosition()).collect(Collectors.toSet()));
+		for (var option : routes)
+		{
+			only(option.getMethods().get(0).label());
+			assertTrue(city, option.sameJourney(page(START, target, OWNED_INVENTORY, 1).get(0)));
+		}
+		only(tablet, spell);
+		bag = new Item[0];
+		live.setBankSnapshot(supplies);
+		var options = page(START, target, OWNED_PREPARED, 1);
+		assertEquals(city, 4, options.size());
+		assertEquals(city, 2, cards(options).size());
+		for (var tip : options)
+		{
+			if (!tip.isOncePacked()) continue;
+			var result = new CompletableFuture<RouteOption>();
+			service.searchPackedTrip(START, tip, off, result::complete);
+			var priced = result.get(10, TimeUnit.SECONDS);
+			assertTrue(city, priced.matchesPackingTip(tip));
+			assertTrue(city, options.stream().anyMatch(r -> r.isViaBank() && r.sameJourney(priced)));
+			assertEquals(city, tablet.equals(tip.getMethods().get(0).label()), priced.getRoundTripPickups().containsKey(id));
+		}
+	}
+
+	@Test
+	public void paddewwaFastestChoiceDependsOnTargetAndAvailability() throws Exception
+	{
+		String tablet = "Paddewwa tablet", spell = "Paddewwa Teleport";
+		only(tablet, spell);
+		bits.put(4070, 1);
+		bag = runes(12781, 554, 556, 563);
+		for (String chosen : List.of(tablet, spell))
+		{
+			int target = row(chosen).getDestination();
+			var options = page(START, target, OWNED_INVENTORY, 1);
+			assertEquals(2, options.size());
+			assertEquals(chosen, options.get(0).getMethods().get(0).label());
+			assertEquals(0, options.get(0).getTrailingWalkSteps());
+			assertEquals(3, options.get(1).getTrailingWalkSteps());
+			assertEquals(1, cards(options).size());
+		}
+		int target = row(tablet).getDestination();
+		only(tablet);
+		assertEquals(1, page(START, target, OWNED_INVENTORY, 1).size());
+		only(spell, tablet);
+		bag = runes(12781);
+		assertEquals(1, page(START, target, OWNED_INVENTORY, 1).size());
+		live.setBankSnapshot(runes(554, 556, 563));
+		assertTrue(cards(page(START, target, OWNED_PREPARED, 10)).stream().noneMatch(c -> c.alternate != null));
+		bits.put(4070, 2);
+		bag = runes(12781, 554, 556, 563, 9075, 564);
+		assertEquals(2, cards(page(START, target, OWNED_INVENTORY, 10)).size());
+	}
+
+	@Test
+	public void exactBlockedCemeteryTileCannotBorrowTheOtherMethodsArrival() throws Exception
+	{
+		only("Cemetery tablet", "Cemetery Teleport");
+		bits.put(4070, 3);
+		bag = runes(19627, 563, 565, 566);
+		for (String choice : List.of("Cemetery tablet", "Cemetery Teleport"))
+		{
+			var routes = page(START, row(choice).getDestination(), OWNED_INVENTORY, 1);
+			assertEquals(1, routes.size());
+			assertEquals(choice, routes.get(0).getMethods().get(0).label());
+			assertTrue(routes.get(0).isReached());
+		}
 	}
 }

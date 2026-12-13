@@ -929,4 +929,81 @@ public class RouteListViewTest
 			verify(plugin).selectRoute(packSpell, Set.of());
 		});
 	}
+
+	private static RouteOption paddewwa(boolean tablet, boolean packed)
+	{
+		int target = WorldPointUtil.packWorldPoint(3100, 9883, 0);
+		int tile = tablet ? target : WorldPointUtil.packWorldPoint(3097, 9881, 0);
+		var method = new TeleportMethod(tablet ? TELEPORTATION_ITEM : TELEPORTATION_SPELL,
+			tablet ? "Paddewwa tablet" : "Paddewwa Teleport", tile);
+		int cost = tablet ? 8 : 13;
+		var path = new ArrayList<PathStep>();
+		path.add(new PathStep(0, false, 0));
+		path.add(new PathStep(tile, false, tablet ? 8 : 10, false, null, 0, tablet ? 8 : 10));
+		if (!tablet)
+		{
+			path.add(new PathStep(WorldPointUtil.packWorldPoint(3098, 9882, 0), false, 11, true, null, 0, 1));
+			path.add(new PathStep(target - 1, false, 12, true, null, 0, 1));
+			path.add(new PathStep(target, false, 13, true, null, 0, 1));
+		}
+		var route = new RouteOption(path, List.of(method), List.of(1), List.of(tablet ? 4 : 5), cost, cost,
+			true, Set.of(), List.of(0), tablet ? 0 : 3);
+		if (packed) route.markOncePacked();
+		else route.markUsableNow();
+		return route;
+	}
+
+	@Test
+	public void paddewwaPreviewSwitchesItsWalkTimeAndPickupWithoutChangingNavigation() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			var plugin = mock(ShortestPathPlugin.class);
+			when(plugin.getRoutesMode()).thenReturn(AlternativeRoutesMode.OWNED_PREPARED);
+			when(plugin.isGearPlanningOpen()).thenReturn(true);
+			when(plugin.getClientThread()).thenReturn(mock(net.runelite.client.callback.ClientThread.class));
+			when(plugin.getMethodPriority(any())).thenReturn(MethodPriority.NORMAL);
+			when(plugin.routeReachesTarget(any())).thenReturn(true);
+			var view = new RouteListView(plugin, (c, m) -> { });
+			var tablet = paddewwa(true, true);
+			var spell = paddewwa(false, true);
+			view.show(List.of(tablet, spell), null, false, true, Map.of());
+			view.setSize(192, 182);
+			layoutTree(view);
+			var fast = visibleButton(view, "Tablet 2.4s");
+			var slow = visibleButton(view, "Spell 3.9s");
+			assertNotNull(fast);
+			assertNotNull(slow);
+			assertSame(routeCard(fast), routeCard(slow));
+			int height = routeCard(fast).getPreferredSize().height;
+			for (var pick : List.of(slow, fast, slow))
+			{
+				pick.doClick(0);
+				layoutTree(view);
+				assertNotNull(clockX(view, view, pick == fast ? "2.4s if packed" : "3.9s if packed"));
+				var labels = new ArrayList<String>();
+				collectLabels(view, labels);
+				assertEquals(height, routeCard(fast).getPreferredSize().height);
+				assertEquals(pick == fast, labels.stream().anyMatch(label -> label != null && label.contains("No walk")));
+				assertEquals(pick == slow, labels.stream().anyMatch(label -> label != null && label.contains("3 tiles")));
+				verify(plugin, never()).selectRoute(any(), anySet());
+			}
+			visibleButton(view, "Route via bank").doClick(0);
+			verify(plugin).selectRoute(spell, Set.of());
+			var liveTablet = paddewwa(true, false);
+			var liveSpell = paddewwa(false, false);
+			view.show(List.of(liveTablet, liveSpell), liveSpell, false, true, Map.of());
+			var labels = new ArrayList<String>();
+			collectLabels(view, labels);
+			assertTrue(labels.stream().anyMatch(label -> label != null && label.contains("3 tiles")));
+			assertFalse(labels.contains("Fastest"));
+			visibleButton(view, "Tablet 2.4s").doClick(0);
+			verify(plugin).selectRoute(liveTablet, Set.of());
+
+			var oneTile = lassar(true, false, 1);
+			view.show(List.of(oneTile, lassar(false, false, 1)), oneTile, false, true, Map.of());
+			labels.clear();
+			collectLabels(view, labels);
+			assertTrue(labels.stream().anyMatch(label -> label != null && label.contains("1 tile<")));
+		});
+	}
 }
