@@ -48,6 +48,26 @@ public class OverlaySettingsTest
 	}
 
 	@Test
+	public void freshProfileDismissesArrivalAfterTenSeconds()
+	{
+		OverlaySettings settings = OverlaySettings.from(new ShortestPathConfig() { });
+		assertTrue(settings.arrivalAutoDismiss);
+		assertEquals(10, settings.arrivalDismissSeconds);
+	}
+
+	@Test
+	public void savedOptOutKeepsManualDismissalAndTheCustomDelay()
+	{
+		var settings = OverlaySettings.from(new ShortestPathConfig()
+		{
+			@Override public boolean arrivalAutoDismiss() { return false; }
+			@Override public int arrivalDismissSeconds() { return 15; }
+		});
+		assertFalse(settings.arrivalAutoDismiss);
+		assertEquals(15, settings.arrivalDismissSeconds);
+	}
+
+	@Test
 	public void theSnapshotCopiesTheConfig()
 	{
 		OverlaySettings settings = OverlaySettings.from(config);

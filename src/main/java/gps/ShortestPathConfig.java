@@ -388,7 +388,7 @@ public interface ShortestPathConfig extends Config {
 
     @ConfigItem(keyName = "arrivalAutoDismiss", name = "Auto-dismiss arrival", position = 79, section = sectionDisplay,
         description = "Hide the Arrived panel after a delay. Turn off to dismiss it by clicking.")
-    default boolean arrivalAutoDismiss() { return false; }
+    default boolean arrivalAutoDismiss() { return true; }
 
     @Range(min = 1, max = 300) @Units(Units.SECONDS)
     @ConfigItem(keyName = "arrivalDismissSeconds", name = "Arrival dismiss delay", position = 80, section = sectionDisplay,
