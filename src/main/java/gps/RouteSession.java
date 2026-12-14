@@ -1,6 +1,6 @@
 package gps;
 
-import lombok.Getter;
+import lombok.*;
 import lombok.experimental.Accessors;
 
 import java.util.*;
@@ -24,8 +24,10 @@ import java.util.function.*;
 
     private final AtomicReference<List<RouteOption>> routes = new AtomicReference<>(List.of());
     @Getter private volatile RouteOption selected;
+    // Keep a manual pick for rematching, but never show the pre-cutscene path while loading.
+    @Setter private volatile int pausedProgress = -1;
     // A verified bank visit can finish before the new routes from the bank are available.
-    @lombok.Setter @Accessors(fluent = false) private RouteOption afterPickup;
+    @Setter @Accessors(fluent = false) private RouteOption afterPickup;
     @Getter @Accessors(fluent = false) private volatile boolean pickReplaced;
     // The route the overlays draw, committed ONLY when a generation settles (its "done" update),
     // never mid-stream: while alternatives are still generating and re-ranking, the overlays hold
@@ -105,12 +107,13 @@ import java.util.function.*;
         routes.set(ordered);
         canLoadMore = !ordered.isEmpty() && wasMoreLikely && limit < cap;
         if (afterPickup != null || selected != null) {
-            selected = afterPickup == null ? rematch(selected, ordered, progressOfSelected.getAsInt())
+            selected = afterPickup == null ? rematch(selected, ordered, pausedProgress < 0 ? progressOfSelected.getAsInt() : pausedProgress)
                 : rematch(afterPickup, ordered, -1);
             afterPickup = null;
             pickReplaced = selected == null;
         }
         committed = selected != null ? selected : firstExecutable(ordered);
+        pausedProgress = -1;
         inFlight = false;
     }
 
@@ -121,7 +124,7 @@ import java.util.function.*;
      * for these targets (a stale page for a previous destination is never shown).
      */
     RouteOption displayed(Set<Integer> currentTargets) {
-        if (currentTargets.isEmpty() || !lastTargets.equals(currentTargets)) return null;
+        if (pausedProgress >= 0 || currentTargets.isEmpty() || !lastTargets.equals(currentTargets)) return null;
         if (selected != null) return selected;
         return inFlight ? committed : firstExecutable(routes.get());
     }

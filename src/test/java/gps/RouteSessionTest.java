@@ -137,6 +137,25 @@ public class RouteSessionTest
 	}
 
 	@Test
+	public void aCutsceneDoesNotRestartAnAlreadyCompletedLegOfAManualChoice()
+	{
+		var session = new RouteSession();
+		var original = route(200, List.of(SPELL, CART), List.of(3, 8));
+		session.begin(1, T1);
+		session.settle(List.of(original), false, 250, () -> 0);
+		assertTrue(session.select(original, T1));
+		session.pausedProgress(5);
+		session.resetPage(false);
+		session.begin(2, T1);
+		assertNull(session.displayed(T1));
+
+		var remaining = route(120, CART);
+		session.settle(List.of(original, remaining), false, 250, () -> 0);
+		assertSame(remaining, session.selected());
+		assertSame(remaining, session.displayed(T1));
+	}
+
+	@Test
 	public void rematchMatchesWhatIsLeftOfThePlan()
 	{
 		var session = new RouteSession();

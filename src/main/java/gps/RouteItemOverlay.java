@@ -1,7 +1,6 @@
 package gps;
 
 import java.awt.*;
-import java.awt.*;
 import java.util.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.*;
@@ -28,7 +27,7 @@ final class RouteItemOverlay extends WidgetItemOverlay {
     }
 
     @Override public void renderItemOverlay(Graphics2D graphics, int itemId, WidgetItem item) {
-        if (!plugin.display().highlightRouteItem || plugin.getPathfinderConfig().chargeUnconfirmed(itemId)) return;
+        if (plugin.isInCutscene() || !plugin.display().highlightRouteItem || plugin.getPathfinderConfig().chargeUnconfirmed(itemId)) return;
         int group = WidgetUtil.componentToInterface(item.getWidget().getId());
         if (group == InterfaceID.BANKMAIN || group == InterfaceID.SHARED_BANK) {
             if (!plugin.bankPickupIds().contains(itemId)) return;

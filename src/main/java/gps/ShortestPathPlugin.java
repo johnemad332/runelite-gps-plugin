@@ -556,9 +556,23 @@ public class ShortestPathPlugin extends Plugin {
             && event.getActor().getAnimation() == net.runelite.api.gameval.AnimationID.HUMAN_QUETZAL_WHISTLE) charges.whistleUsed();
     }
 
+    @Getter private volatile boolean inCutscene;
+
+    // Quest Helper can replace or clear the target while the player is watching.
+    // Invalidate outstanding work immediately and keep accepting those messages.
+    private void pauseGuidance() {
+        if (inCutscene) return;
+        inCutscene = true;
+        session.pausedProgress(displayedRouteProgress());
+        routes.cancelPage();
+        if (routeDirectionsOverlay != null) routeDirectionsOverlay.pauseGuidance();
+    }
+
     @Subscribe public void onGameTick(GameTick tick) {
+        boolean watching = client.getVarbitValue(VarbitID.CUTSCENE_STATUS) == 1;
+        if (watching) pauseGuidance();
         trackHouseVisit();
-        cachePlayerLocation();
+        lastKnownPlayerLocation = getPlayerLocation();
         balloonStorage.restore();
         balloonStorage.visit(lastKnownPlayerLocation);
         boolean balloonChanged = updateBalloonBalances();
@@ -575,27 +589,26 @@ public class ShortestPathPlugin extends Plugin {
             routes.availabilityChanged();
         }
         // The tick as named steps (plan step L10), in the order they always ran.
-        routes.refreshCatalogIfDue();
+        if (!inCutscene) routes.refreshCatalogIfDue();
         boatBannerService.onTick();
         seaObstacles.onTick();
         runPendingTasks();
-        routes.maybeAutoCompute();
+        if (!inCutscene) routes.maybeAutoCompute();
         if (panelVarbits.onTick(client) || balloonChanged) refreshTravelOptions();
         Player localPlayer = client.getLocalPlayer();
         if (localPlayer == null) return;
         pohDetection.onTick();
-        if (!hasPathTargets()) return;
-        int currentLocation = routingLocation(localPlayer);
-        if (trackJourneyAndArrival(localPlayer, currentLocation)) return;
-        trackOffRoute(currentLocation);
+        if (inCutscene) {
+            if (watching || !isLoggedIn() || lastKnownPlayerLocation == UNDEFINED) return;
+            inCutscene = false;
+            offRoute.reset(lastKnownPlayerLocation);
+            if (hasPathTargets()) destination.recalculateFrom(lastKnownPlayerLocation);
+            else routes.refreshPanel();
+            return;
+        }
+        if (hasPathTargets() && !trackJourneyAndArrival(localPlayer, lastKnownPlayerLocation))
+            trackOffRoute(lastKnownPlayerLocation);
     }
-
-    /**
-     * Tick-cached position for Swing-thread consumers (the panel's destination search): live
-     * resolution walks player.getWorldView(), a client-thread-only call since the boat-position
-     * fix; the EDT reads this cache instead and can never trip it.
-     */
-    private void cachePlayerLocation() { lastKnownPlayerLocation = getPlayerLocation(); }
 
     private void nextTick(Runnable action) { pendingTasks.add(new PendingTask(client.getTickCount() + 1, action)); }
 
@@ -725,6 +738,7 @@ public class ShortestPathPlugin extends Plugin {
             routes.availabilityChanged();
         }
         int id = event.getVarbitId();
+        if (id == VarbitID.CUTSCENE_STATUS && event.getValue() == 1) pauseGuidance();
         if (pathfinderConfig != null && (id == VarbitID.SPELLBOOK || id == 5376 || event.getVarpId() == 302
             || RoundTripItems.tracksVarbit(id))) {
             itemsVersion++;

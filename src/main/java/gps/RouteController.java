@@ -1,12 +1,11 @@
 package gps;
 
-import lombok.Getter;
+import lombok.*;
 import lombok.experimental.Accessors;
 
 import gps.pathfinder.*;
 import java.util.*;
 import javax.swing.*;
-import lombok.RequiredArgsConstructor;
 import net.runelite.api.*;
 
 import static gps.AlternativeRoutesMode.*;
@@ -125,7 +124,7 @@ import static gps.AlternativeRoutesMode.*;
         clearGear();
         int request = gearRequest;
         var targets = session.lastTargets();
-        gearPlanningBusy = service != null && panelVisible && mode.showsPlanningRoutes() && !targets.isEmpty();
+        gearPlanningBusy = service != null && !plugin.isInCutscene() && panelVisible && mode.showsPlanningRoutes() && !targets.isEmpty();
         refreshPanel();
         if (!gearPlanningBusy || session.inFlight()) return;
         if (gearService == null) gearService = plugin.createRouteGenerator();
@@ -232,6 +231,12 @@ import static gps.AlternativeRoutesMode.*;
     /** Starts a generation for {@code targets} from {@code start}; with no target, the catalog alone streams. */
     void trigger(int start, Set<Integer> targets) {
         if (service == null) return;
+        if (plugin.isInCutscene()) {
+            if (targets.isEmpty()) session.begin(start, targets);
+            return;
+        }
+        // A fresh search includes changes made during the cutscene. Don't queue a duplicate.
+        catalogRefresh.refreshed();
         // The session clears the committed route for a NEW destination (so the overlay stays blank
         // until the fresh routes settle) and keeps it for the same one; the previous routes go
         // immediately (the catalog stays) and the new ones stream in as they are found.
@@ -346,11 +351,15 @@ import static gps.AlternativeRoutesMode.*;
     // search is debounced. Retain the chosen journey for rematching after a withdrawal.
     void availabilityChanged() {
         catalogRefresh.markDirty();
+        cancelPage();
+    }
+
+    void cancelPage() {
         liveRequest++;
         clearGear();
         if (service != null) service.cancel();
         session.resetPage(false);
-        if (panelVisible) refreshPanel();
+        if (panelVisible || plugin.isInCutscene()) refreshPanel();
     }
 
     boolean isCatalogDirty() { return catalogRefresh.isDirty(); }

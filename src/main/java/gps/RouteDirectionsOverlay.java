@@ -19,8 +19,7 @@ import net.runelite.client.ui.overlay.components.*;
 
 import static gps.WorldPointUtil.*;
 import static net.runelite.client.ui.FontManager.*;
-import static net.runelite.client.util.ColorUtil.colorWithAlpha;
-import static net.runelite.client.util.ColorUtil.colorLerp;
+import static net.runelite.client.util.ColorUtil.*;
 import static java.lang.Math.*;
 
 /**
@@ -68,9 +67,6 @@ public class RouteDirectionsOverlay extends OverlayPanel {
     private double[] remainingTicksAt;
     // The live remaining estimate chosen by the scoring pass.
     @Getter(AccessLevel.PACKAGE) private double liveRemainingTicks;
-    // Distance from the player to the tile the scoring pass selected: 0 = standing on the
-    // path. Arrival is only trusted at 0 — anything else may be proximity through a wall.
-    private int lastSelectionDistance = Integer.MAX_VALUE;
 
     // Straight-line proximity is not reachability: a later leg can pass close by across a cliff the
     // route detours around, and straight-line cost always underprices a transport that exists
@@ -95,17 +91,8 @@ public class RouteDirectionsOverlay extends OverlayPanel {
     private int speedSamplePosition = UNDEFINED;
     @Getter(AccessLevel.PACKAGE) private double speedTilesPerSecond;
 
-    // Arrival lingering: the plugin clears the target the moment the destination is reached, which
-    // would vanish the panel mid-glance. When the route disappears right after progress was at the
-    // end, an "Arrived!" panel lingers instead — until clicked, or until the configurable
-    // auto-dismiss timer runs out (when enabled).
-    private static final long NEAR_END_GRACE_MILLIS = 4_000;
-    private long nearEndAtMillis = Long.MIN_VALUE / 2;
-    @Getter private boolean arrivalShowing;
-    private long arrivalUntilMillis;
-    // Snapshots for the arrival panel — the plugin clears the target (and its source) the moment the
-    // destination is reached, so they must be captured while the route is still alive. The journey
-    // start itself is owned by the plugin (movement-based), read via getJourneyStartMillis.
+    // Only an arrival confirmed by the plugin may outlive a cleared target.
+    private volatile long arrivalUntilMillis;
     private String arrivalDestination;
     private long arrivalElapsedMillis;
 
@@ -120,7 +107,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
 
     @Override public Dimension render(Graphics2D graphics) {
         OverlaySettings display = plugin.display();
-        if (!display.showDirections) return null;
+        if (plugin.isInCutscene() || !display.showDirections) return null;
         // Override RuneLite's overlay transparency on request: the base OverlayPanel only
         // substitutes the user's preferred colour when the panel still has the STANDARD
         // background, so setting our own (and restoring STANDARD when the override is off)
@@ -131,47 +118,21 @@ public class RouteDirectionsOverlay extends OverlayPanel {
             ? overriddenBackground(display.overlayTransparency) : ComponentConstants.STANDARD_BACKGROUND_COLOR);
         accent = display.colourOverlayAccent;
         refreshFonts();
-        long now = System.currentTimeMillis();
         RouteOption route = plugin.getDisplayedRoute();
-        List<Step> steps = route == null ? List.of() : plugin.getRouteDirections(route);
         List<String> pickups = plugin.packingList();
-        if (steps.isEmpty() && !pickups.isEmpty()) {
-            arrivalShowing = false;
-            nearEndAtMillis = Long.MIN_VALUE / 2;
-            arrivalDestination = plugin.getDestinationLine();
-            return renderPanel(graphics, arrivalDestination, null, pickupLines(pickups));
-        }
-        if (route == null) {
-            // A fresh destination whose routes are still computing: the ground stays clear, the
-            // HUD says so — a line that may still change is never shown as the route.
-            if (plugin.isFindingRoute()) {
-                arrivalShowing = false;
-                return renderFinding(graphics);
-            }
-            // The route just ended: if progress was at the destination moments ago, this is an
-            // arrival — linger with a farewell instead of vanishing mid-glance.
-            if (!arrivalShowing && now - nearEndAtMillis < NEAR_END_GRACE_MILLIS) {
-                long journeyStart = plugin.getJourneyStartMillis();
-                startArrival(now, journeyStart == 0 ? 0 : now - journeyStart);
-            }
-            nearEndAtMillis = Long.MIN_VALUE / 2;
-            if (arrivalShowing && now < arrivalUntilMillis) return renderArrival(graphics);
-            arrivalShowing = false;
-            return null;
-        }
-        arrivalShowing = false;
+        if (route == null && pickups.isEmpty() && !plugin.isFindingRoute())
+            return isArrivalShowing() ? renderArrival(graphics) : null;
+        dismissArrival();
+        List<Step> steps = route == null ? List.of() : plugin.getRouteDirections(route);
+        if (steps.isEmpty() && !pickups.isEmpty())
+            return renderPanel(graphics, plugin.getDestinationLine(), null, pickupLines(pickups));
+        if (route == null) return renderFinding(graphics);
         if (steps.isEmpty()) return null;
-        updateProgress(route, steps, now);
-        // "About to arrive" needs more than a small ETA — straight-line proximity can undercut
-        // walls (the goal one tile away across a fence). It must be EARNED: standing exactly on
-        // a path tile in the final stretch, with no unopened door left between here and the end.
-        if (liveRemainingTicks <= 3.5 && lastSelectionDistance == 0 && lastLegClear(route, steps))
-            nearEndAtMillis = now;
+        updateProgress(route, steps, System.currentTimeMillis());
 
         // The first step whose span the player hasn't finished yet is the one being executed.
         int current = currentStepIndex(steps);
 
-        arrivalDestination = plugin.getDestinationLine();
         List<Line> lines = pickupLines(pickups);
         // Drifting off the drawn path: warn before the route is recomputed (the middle of the three
         // distance bands — see ShortestPathPlugin's off-route handling).
@@ -223,7 +184,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
         }
         if (i < steps.size()) lines.add(new Line("… " + (steps.size() - i) + " more", fontOther, Color.GRAY));
 
-        return renderPanel(graphics, arrivalDestination, "ETA: " + RouteDirections.formatTicks(liveRemainingTicks), lines);
+        return renderPanel(graphics, plugin.getDestinationLine(), "ETA: " + RouteDirections.formatTicks(liveRemainingTicks), lines);
     }
 
     /** Size the destination and ETA together, then use the full body width for each instruction. */
@@ -495,37 +456,30 @@ public class RouteDirectionsOverlay extends OverlayPanel {
         return lines;
     }
 
-    /** Hides the lingering "Arrived!" panel (the right-click menu's "Dismiss Arrival"). */
-    public void dismissArrival() { arrivalShowing = false; }
+    public void dismissArrival() { arrivalUntilMillis = 0; }
 
-    /** Whether the lingering "Arrived!" panel is what the overlay currently shows. */
+    public boolean isArrivalShowing() { return System.currentTimeMillis() < arrivalUntilMillis; }
 
-    /**
-     * Dismisses the arrival panel when {@code point} (canvas coordinates) is inside it. Called from
-     * the plugin's mouse listener; returns true when the click was consumed.
-     */
+    /** Consume clicks only inside a still-visible arrival panel. */
     public boolean dismissArrivalAt(Point point) {
-        if (!arrivalShowing) return false;
-        Rectangle bounds = getBounds();
-        if (bounds == null || !bounds.contains(point)) return false;
-        arrivalShowing = false;
+        var bounds = getBounds();
+        if (!isArrivalShowing() || bounds == null || !bounds.contains(point)) return false;
+        dismissArrival();
         return true;
     }
 
-    /**
-     * Latches the "Arrived!" panel. Called by the plugin the moment it clears the target on arrival,
-     * so arrival is shown even when the near-end proximity stamp never happened — e.g. a destination
-     * set while already at it, which the plugin clears on the very next tick before the route renders.
-     */
-    public void markArrived(String destinationLine, long elapsedMillis) {
-        arrivalDestination = destinationLine;
-        startArrival(System.currentTimeMillis(), elapsedMillis);
+    void pauseGuidance() {
+        dismissArrival();
+        speedSamplePosition = UNDEFINED;
+        speedTilesPerSecond = 0;
     }
 
-    private void startArrival(long now, long elapsedMillis) {
+    /** The destination is cleared immediately after this call, even on a zero-length trip. */
+    public void markArrived(String destinationLine, long elapsedMillis) {
+        arrivalDestination = destinationLine;
         arrivalElapsedMillis = max(0, elapsedMillis);
-        arrivalShowing = true;
-        arrivalUntilMillis = plugin.display().arrivalAutoDismiss ? now + plugin.display().arrivalDismissSeconds * 1000L : Long.MAX_VALUE;
+        var display = plugin.display();
+        arrivalUntilMillis = display.arrivalAutoDismiss ? System.currentTimeMillis() + display.arrivalDismissSeconds * 1000L : Long.MAX_VALUE;
     }
 
     /**
@@ -575,9 +529,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
             // Mid-transport: interpolate through the ride geometrically. Distance to the landing
             // tile over the full hop length gives the fraction completed; the ETA becomes the
             // remainder of the ride plus everything after it. Progress itself (step completion)
-            // still only advances on landing — and mid-flight never counts as standing on the
-            // path, so a ride passing over the destination can't stamp an arrival.
-            lastSelectionDistance = Integer.MAX_VALUE;
+            // still only advances on landing.
             Step ride = currentStep(steps);
             // Aboard, the ride is found by GEOMETRY: boarding happens from range, so the
             // boarding node may never have been stood on — currentStep would stay the walk
@@ -672,27 +624,7 @@ public class RouteDirectionsOverlay extends OverlayPanel {
                 liveRemainingTicks += max(0, remainingWaitTicks - walkBack) - next.getWaitTicks();
             }
         }
-        lastSelectionDistance = selection.distance;
     }
-
-    /**
-     * Whether the remaining leg is clear of doors that haven't been seen open — the "green"
-     * condition for arrival: a small ETA behind a still-closed (or unverified) door is not
-     * an arrival.
-     */
-    private boolean lastLegClear(RouteOption route, List<Step> steps) {
-        List<PathStep> path = route.getPath();
-        for (var step : steps) {
-            if (!step.isDoor() || step.getEndIndex() <= reachedIndex) continue;
-            ClosedDoors.Door door = RouteVerdicts.stepDoor(path, step);
-            if (door != null && ClosedDoors.state(client, door) != ClosedDoors.State.OPEN) return false;
-        }
-        return true;
-    }
-
-    /**
-     * Progress state exposed for the debug snapshot.
-     */
 
     /**
      * The tracked progress along {@code route}, or 0 when that route isn't the one being
@@ -725,8 +657,6 @@ public class RouteDirectionsOverlay extends OverlayPanel {
     private void finishSail(Step ride) {
         reachedIndex = max(reachedIndex, ride.getEndIndex());
         liveRemainingTicks = remainingTicksAt[ride.getEndIndex()];
-        // Sea arrival counts as standing on the selected endpoint for the arrival banner.
-        lastSelectionDistance = 0;
     }
 
     /**

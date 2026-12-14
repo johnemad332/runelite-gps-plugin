@@ -27,6 +27,8 @@ final class CatalogRefresher {
     /** The catalog must be re-classified (no fingerprint available to compare). */
     void markDirty() { dirty = true; }
 
+    void refreshed() { dirty = false; }
+
     /**
      * An inventory or equipment change: dirties the catalog only when the routing-relevant item
      * fingerprint differs from the last one seen (the first one always counts). True when it did.

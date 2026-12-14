@@ -114,7 +114,8 @@ final class NoticesView extends JPanel {
     /** Rebuilds the strip for the current routes and the plugin's state. EDT. */
     void show(List<RouteOption> routes, boolean calculating, boolean hasTarget) {
         // A live destination (or its routes) supersedes any lingering arrival banner.
-        if (hasTarget) showingArrival = false;
+        if (plugin.isInCutscene()) calculating = true;
+        if (hasTarget || calculating) showingArrival = false;
         removeAll();
         AlternativeRoutesMode mode = plugin.getRoutesMode();
         boolean anyReady = routes.stream().anyMatch(route -> route.fromHere(mode));

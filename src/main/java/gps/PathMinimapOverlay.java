@@ -29,7 +29,7 @@ public class PathMinimapOverlay extends GpsOverlay {
     }
 
     @Override public Dimension render(Graphics2D graphics) {
-        if (!plugin.display().drawMinimap || !plugin.hasPathTargets()) return null;
+        if (plugin.isInCutscene() || !plugin.display().drawMinimap || !plugin.hasPathTargets()) return null;
 
         Shape minimapClipArea = plugin.minimapClip().area();
         if (minimapClipArea == null) return null;

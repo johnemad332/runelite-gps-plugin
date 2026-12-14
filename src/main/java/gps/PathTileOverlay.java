@@ -48,6 +48,7 @@ public class PathTileOverlay extends GpsOverlay {
     }
 
     @Override public Dimension render(Graphics2D graphics) {
+        if (plugin.isInCutscene()) return null;
         if (plugin.display().highlightRouteItem) objectHighlight.draw(graphics, client, plugin);
         tileLabelOffsets.clear();
         hintedDoorTiles.clear();

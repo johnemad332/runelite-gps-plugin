@@ -27,7 +27,7 @@ public class PathMapOverlay extends GpsOverlay {
     }
 
     @Override public Dimension render(Graphics2D graphics) {
-        if (!plugin.display().drawMap) return null;
+        if (plugin.isInCutscene() || !plugin.display().drawMap) return null;
 
         WorldMapProjection.View map = plugin.worldMap().view();
         if (map == null) return null;
