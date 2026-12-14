@@ -158,6 +158,11 @@ import gps.pathfinder.*;
         return methods.subList(after, methods.size()).equals(tip.methods) && bankTransports.containsAll(tip.bankTransports);
     }
 
+    boolean sameChoice(RouteOption other) {
+        return usableNow == other.usableNow && bankMethods.equals(other.bankMethods)
+            && bankTransports.equals(other.bankTransports) && roundTripPickups.equals(other.roundTripPickups) && sameJourney(other);
+    }
+
     boolean sameJourney(RouteOption other) {
         return methods.equals(other.methods) && methodDurations.equals(other.methodDurations)
             && methodEdgeIndexes.equals(other.methodEdgeIndexes) && sameItinerary(other, -1, 0);

@@ -97,7 +97,7 @@ import net.runelite.api.*;
         if (distanceBetween(here, turn) > 2 || !RouteVerdicts.reachesTarget(route, targets, plugin.routeEndpointTolerance())) return false;
         if (here != turn && !targets.contains(here)
             && !(BankDetour.isBankSource(source) && BankSnapshotService.isOpen(plugin.getClient()))) return false;
-        Set<Integer> home = Set.of(returnTile);
+        var home = Set.of(returnTile);
         returning = true;
         returnTile = UNDEFINED;
         setSource("return to start");
@@ -105,7 +105,7 @@ import net.runelite.api.*;
         marker.place(home);
         offRoute.reset(here);
         set(here, home, false);
-        if (hasTargets()) recalculateFrom(here, targets);
+        if (hasTargets()) recalculateFrom(here);
         return true;
     }
 
@@ -136,8 +136,8 @@ import net.runelite.api.*;
      */
     void arrived() {
         // Read before the clear, which would forget it.
-        BankDetour.Route resume = bankTrip.complete();
-        RouteOption choice = packedChoice;
+        var resume = bankTrip.complete();
+        var choice = packedChoice;
         clear();
         if (resume == null) return;
         source = resume.source;
@@ -218,7 +218,7 @@ import net.runelite.api.*;
     }
 
     private void goToNearest(Destinations.NearestOption option, RouteOption packed) {
-        Set<Integer> tiles = Destinations.tilesForCategory(option.id, plugin.getTransports());
+        var tiles = Destinations.tilesForCategory(option.id, plugin.getTransports());
         boolean trip = "bank_round_trip".equals(option.id);
         boolean bank = trip || "bank".equals(option.id);
         if (bank)
@@ -228,11 +228,8 @@ import net.runelite.api.*;
             tiles.addAll(plugin.getEngineBankTiles());
         // The source is also used by bank access checks, return guidance and plugin messages.
         String label = trip ? "nearest bank (and back)" : "nearest " + option.label.toLowerCase(Locale.ROOT);
-        if (!bank) {
-            setNearestCategory(tiles, label, false);
-            return;
-        }
-        visitStop(tiles, label, trip, packed);
+        if (bank) visitStop(tiles, label, trip, packed);
+        else setNearestCategory(tiles, label, false);
     }
 
     /** A setup or bank stop resumes the previous destination on arrival. */
@@ -245,7 +242,7 @@ import net.runelite.api.*;
                 // Logged out: setTargets would change nothing, so no trip may start either.
                 return;
             // Read before the destination changes: setting it forgets any trip under way.
-            BankDetour.Route replaced = BankDetour.Route.of(requestedTargets, source, placeName, returnTile, returning, marker.pinnedTile());
+            var replaced = BankDetour.Route.of(requestedTargets, source, placeName, returnTile, returning, marker.pinnedTile());
             // Picking return gear adds a stop on the way home. Home still precedes any earlier destination.
             if (returning && packed != null) replaced.next = bankTrip.pending();
             else replaced = bankTrip.replacing(replaced);
@@ -256,7 +253,7 @@ import net.runelite.api.*;
             bankTrip.begin(replaced);
             packedChoice = packed;
             if (packed != null) {
-                List<String> lines = RouteDirections.pickupLines(plugin, packed);
+                var lines = RouteDirections.pickupLines(plugin, packed);
                 if (lines.isEmpty()) lines.add(packed.getBankMethods().isEmpty() ? "Supplies for this route" : TeleportMethod.joinLabels(packed.getBankMethods()));
                 packingList = List.copyOf(lines);
             }
@@ -276,7 +273,7 @@ import net.runelite.api.*;
 
     private void set(int newStart, Set<Integer> ends, boolean canReviveFiltered, String appendedCategory) {
         plugin.getClientThread().invoke(() -> {
-            PathfinderConfig pathfinderConfig = plugin.getPathfinderConfig();
+            var pathfinderConfig = plugin.getPathfinderConfig();
             // The panel's method catalog is the single customization surface: methods the user has
             // excluded there are also excluded here.
             pathfinderConfig.setExcludedMethods(plugin.getUserExclusions());
@@ -295,17 +292,11 @@ import net.runelite.api.*;
         });
     }
 
-    /**
-     * Regenerates from the player's current position for the same targets (the off-route
-     * recalculation): explicit, because the auto-compute is keyed on the target set, which has
-     * not changed. The stale selection is dropped so the fresh generation's route takes over
-     * rather than the overlay clinging to the old line. Client thread.
-     */
-    void recalculateFrom(int newStart, Set<Integer> currentTargets) {
-        session.clearSelection();
-        session.resetBudget(routes.defaultLimit());
+    /** Keep a manual choice and its search range until the new results can confirm or replace it. */
+    void recalculateFrom(int newStart) {
+        if (session.selected() == null || !targets.equals(session.lastTargets())) session.resetBudget(routes.defaultLimit());
         start = newStart;
-        routes.trigger(newStart, currentTargets);
+        routes.trigger(newStart, targets);
     }
 
     /** A single tile, expanded to its walkable ring; UNDEFINED clears. Client thread. */
@@ -320,7 +311,7 @@ import net.runelite.api.*;
     }
 
     private Set<Integer> walkable(int packed) {
-        PathfinderConfig pathfinderConfig = plugin.getPathfinderConfig();
+        var pathfinderConfig = plugin.getPathfinderConfig();
         return Destinations.walkableTargets(pathfinderConfig != null ? pathfinderConfig.getMap() : null, packed,
             pathfinderConfig != null ? pathfinderConfig::isTransportOrigin : null);
     }
@@ -329,9 +320,6 @@ import net.runelite.api.*;
     private void setTargets(Set<Integer> newTargets, String appendedCategory) {
         // Any change of destination forgets a bank trip's saved route; a bank trip re-arms after.
         forgetBankTrip();
-        // A fresh destination starts at the default cost band; "show more" widens it from there
-        // (it bumps the multiple and regenerates without coming through here).
-        session.resetCostMultiple();
         if (newTargets == null || newTargets.isEmpty()) {
             start = UNDEFINED;
             requestedTargets = targets = Set.of();

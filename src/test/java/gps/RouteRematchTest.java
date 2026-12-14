@@ -75,7 +75,7 @@ public class RouteRematchTest
 	private void select(RouteOption route, int trackerProgress)
 	{
 		session.stream(List.of(route));
-		session.select(0);
+		session.select(route, TARGETS);
 		progress = trackerProgress;
 	}
 

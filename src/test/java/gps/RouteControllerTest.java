@@ -21,6 +21,7 @@ import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,6 +85,131 @@ public class RouteControllerTest
 		session = new RouteSession();
 		controller = new RouteController(plugin, session, exclusions, choices,
 			new PluginMessageBridge(plugin, () -> null));
+	}
+
+	private static RouteOption liveOption(String name)
+	{
+		var item = new TeleportMethod(gps.transport.TransportType.TELEPORTATION_ITEM, name, TARGET);
+		var path = List.of(new gps.pathfinder.PathStep(START, false), new gps.pathfinder.PathStep(TARGET, false, 8));
+		var option = new RouteOption(path, List.of(item), List.of(1), List.of(4), 8, 8, true, Set.of(), List.of(0), 0);
+		option.markUsableNow();
+		return option;
+	}
+
+	private void startRoutes()
+	{
+		controller.start(service);
+		when(plugin.getPathTargets()).thenReturn(Set.of(TARGET));
+		when(plugin.sortByEffectiveOrder(any())).thenAnswer(i -> i.getArgument(0));
+		controller.trigger(START, Set.of(TARGET));
+	}
+
+	@Test
+	public void queuedClickFollowsAnIdenticalReplacementEvenAfterReordering()
+	{
+		startRoutes();
+		var old = liveOption("Varrock tablet");
+		var other = liveOption("Varrock tablet: GE");
+		controller.onUpdate(List.of(old, other), List.of(), Map.of(), true);
+		var queue = new java.util.ArrayDeque<Runnable>();
+		org.mockito.Mockito.doAnswer(i -> queue.add(i.getArgument(0))).when(clientThread).invoke(any(Runnable.class));
+		controller.select(old, Set.of(TARGET));
+		var fresh = liveOption("Varrock tablet");
+		controller.onUpdate(List.of(other, fresh), List.of(), Map.of(), true);
+		queue.remove().run();
+		assertSame(fresh, session.selected());
+		assertSame(fresh, session.displayed(Set.of(TARGET)));
+		controller.select(old, Set.of(TARGET));
+		queue.remove().run();
+		assertSame("a delayed duplicate must not toggle off the new selection", fresh, session.selected());
+		verify(plugin).armJourney();
+	}
+
+	@Test
+	public void clickDuringRefreshWaitsForTheFinalPageAndANewerPickWins()
+	{
+		startRoutes();
+		var old = liveOption("Varrock tablet");
+		var ge = liveOption("Varrock tablet: GE");
+		controller.onUpdate(List.of(ge, old), List.of(), Map.of(), true);
+		controller.recompute();
+		controller.select(old, Set.of(TARGET));
+		controller.onUpdate(List.of(ge), List.of(), Map.of(), false);
+		assertSame(ge, session.displayed(Set.of(TARGET)));
+		var fresh = liveOption("Varrock tablet");
+		controller.onUpdate(List.of(ge, fresh), List.of(), Map.of(), true);
+		assertSame(fresh, session.selected());
+		verify(plugin).armJourney();
+
+		controller.recompute();
+		controller.select(old, Set.of(TARGET));
+		controller.onUpdate(List.of(ge), List.of(), Map.of(), false);
+		controller.select(ge, Set.of(TARGET));
+		controller.onUpdate(List.of(ge, fresh), List.of(), Map.of(), true);
+		assertSame(ge, session.selected());
+	}
+
+	@Test
+	public void refreshKeepsALargerSearchForAnExplicitChoiceOnlyAtTheSameDestination()
+	{
+		startRoutes();
+		var tablet = liveOption("Varrock tablet");
+		session.settle(List.of(tablet), true, 250, () -> 0);
+		controller.loadMore();
+		controller.onUpdate(List.of(tablet), List.of(), Map.of(), true);
+		controller.select(tablet, Set.of(TARGET));
+		controller.recompute();
+		assertEquals(20, session.lastLimit());
+		assertEquals(6, session.costMultiple());
+
+		when(plugin.getPathTargets()).thenReturn(Set.of(TARGET + 1));
+		controller.maybeAutoCompute();
+		assertEquals(10, session.lastLimit());
+		assertEquals(RouteSession.DEFAULT_COST_MULTIPLE, session.costMultiple());
+		assertNull(session.selected());
+	}
+
+	@Test
+	public void aClickCannotSubstituteADifferentWalkOrAnUnavailablePreview()
+	{
+		startRoutes();
+		var old = liveOption("Varrock tablet");
+		var other = liveOption("Varrock tablet: GE");
+		var path = List.of(new gps.pathfinder.PathStep(START + 1, false), new gps.pathfinder.PathStep(TARGET, false, 8));
+		var changed = new RouteOption(path, old.getMethods(), List.of(1), List.of(4), 8, 8, true, Set.of(), List.of(0), 0);
+		changed.markUsableNow();
+		var preview = liveOption("Varrock tablet");
+		preview.markOncePacked();
+		controller.onUpdate(List.of(other, changed, preview), List.of(), Map.of(), true);
+		controller.select(old, Set.of(TARGET));
+		assertSame(other, session.displayed(Set.of(TARGET)));
+		assertNull(session.selected());
+		verify(plugin, never()).armJourney();
+	}
+
+	@Test
+	public void aDelayedClickCannotCrossTargetsOrPickAnAmbiguousOrChangedTrip()
+	{
+		startRoutes();
+		var goal = Set.of(TARGET);
+		var old = liveOption("Varrock tablet");
+		var fresh = liveOption("Varrock tablet");
+		var other = liveOption("Varrock tablet: GE");
+		controller.onUpdate(List.of(other, fresh, liveOption("Varrock tablet")), List.of(), Map.of(), true);
+		controller.select(old, goal);
+		assertNull(session.selected());
+		fresh.setRoundTripPickups(Map.of(8007, 1));
+		controller.onUpdate(List.of(other, fresh), List.of(), Map.of(), true);
+		controller.select(old, goal);
+		assertNull(session.selected());
+		controller.recompute();
+		controller.select(old, goal);
+		when(plugin.getPathTargets()).thenReturn(Set.of(TARGET + 1));
+		controller.trigger(START, Set.of(TARGET + 1));
+		controller.onUpdate(List.of(other, liveOption("Varrock tablet")), List.of(), Map.of(), true);
+		controller.select(old, goal);
+		assertSame(other, session.displayed(Set.of(TARGET + 1)));
+		verify(plugin, never()).armJourney();
 	}
 
 	@Test
@@ -404,7 +530,7 @@ public class RouteControllerTest
 		session.begin(START, Set.of(TARGET), AlternativeRoutesMode.OWNED_INVENTORY, WorldPointUtil.UNDEFINED);
 		RouteOption chosen = new RouteOption(List.of(), List.of(), List.of(), List.of(), 10, 10, true, Set.of(), List.of(), 0);
 		session.settle(List.of(chosen), false, 25, () -> 0);
-		assertTrue(session.select(0));
+		assertTrue(session.select(chosen, Set.of(TARGET)));
 
 		controller.itemsChanged(null, null, null);
 		controller.refreshCatalogIfDue();

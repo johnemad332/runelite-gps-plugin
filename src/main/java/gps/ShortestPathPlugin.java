@@ -642,7 +642,7 @@ public class ShortestPathPlugin extends Plugin {
                 destination.clear();
                 break;
             case RECALCULATE:
-                if (!session.inFlight()) destination.recalculateFrom(currentLocation, destination.targets());
+                if (!session.inFlight()) destination.recalculateFrom(currentLocation);
                 break;
             default:
                 break;

@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  * off-route tracker; a clear forgets everything and keeps the catalog streaming; without a
  * player position nothing changes; a round-trip category keeps its flag past the target setter
  * and recomputes at once, and the next ordinary pin drops it; find-closest appends the category's
- * sites to the current targets; a recalculation moves the start, drops the pick and regenerates.
+ * sites to the current targets; a recalculation moves the start and rematches the pick.
  */
 @RunWith(MockitoJUnitRunner.class)
 public class DestinationControllerTest
@@ -325,13 +325,31 @@ public class DestinationControllerTest
 	}
 
 	@Test
-	public void aRecalculationMovesTheStartDropsThePickAndRegenerates()
+	public void aRecalculationFromAnotherTileKeepsTheChoiceUntilItBecomesUnavailable()
 	{
-		destination.pin(THERE);
+		var goal = Set.of(THERE);
+		destination.setSource("another plugin");
+		destination.set(HERE, goal, false);
+		session.begin(HERE, goal, AlternativeRoutesMode.OWNED_WITH_BANK, WorldPointUtil.UNDEFINED);
+		var spell = geRoute(TransportType.TELEPORTATION_SPELL, "Varrock Teleport: GE");
+		var tablet = geRoute(TransportType.TELEPORTATION_ITEM, "Varrock tablet: GE");
+		session.settle(List.of(spell, tablet), true, 250, () -> 0);
+		assertTrue(session.widen(10, 250));
+		assertTrue(session.select(tablet, goal));
+
 		int elsewhere = WorldPointUtil.packWorldPoint(3250, 3250, 0);
-		destination.recalculateFrom(elsewhere, Set.of(THERE));
+		destination.recalculateFrom(elsewhere);
 		assertEquals(elsewhere, destination.start());
-		verify(service).generate(eq(elsewhere), eq(Set.of(THERE)), any(), any(), anyInt(), anyInt(), anyInt(), eq(0), any());
+		assertEquals(tablet, session.displayed(goal));
+		verify(service).generate(eq(elsewhere), eq(goal), any(), any(), eq(20), eq(6), anyInt(), eq(0), any());
+		var fresh = geRoute(TransportType.TELEPORTATION_ITEM, "Varrock tablet: GE");
+		session.settle(List.of(spell, fresh), false, 250, () -> 0);
+		assertEquals(fresh, session.selected());
+
+		destination.recalculateFrom(elsewhere + 1);
+		session.settle(List.of(spell), false, 250, () -> 0);
+		assertEquals(spell, session.displayed(goal));
+		assertTrue(session.isPickReplaced());
 	}
 
 	@Test
@@ -341,7 +359,7 @@ public class DestinationControllerTest
 		when(plugin.getClient()).thenReturn(client);
 		destination.routeToPlace(new Destinations.Entry("place", "Dwarven Mine", THERE));
 		destination.visitStop(Set.of(BANK, THERE), "nearest bank (and back)", true);
-		destination.recalculateFrom(partway, destination.targets());
+		destination.recalculateFrom(partway);
 		verify(service).generate(eq(partway), eq(Set.of(BANK, THERE)), any(), any(), anyInt(), anyInt(), eq(HERE), anyInt(), any());
 		var path = java.util.List.of(new gps.pathfinder.PathStep(partway, false), new gps.pathfinder.PathStep(BANK, false),
 			new gps.pathfinder.PathStep(HERE, false));
@@ -357,7 +375,7 @@ public class DestinationControllerTest
 		assertEquals(Set.of(HERE), destination.targets());
 		verify(service).generate(eq(BANK), eq(Set.of(HERE)), any(), any(), anyInt(), anyInt(),
 			eq(WorldPointUtil.UNDEFINED), anyInt(), any());
-		destination.recalculateFrom(partway, destination.targets());
+		destination.recalculateFrom(partway);
 		verify(service).generate(eq(partway), eq(Set.of(HERE)), any(), any(), anyInt(), anyInt(),
 			eq(WorldPointUtil.UNDEFINED), anyInt(), any());
 		destination.arrived();

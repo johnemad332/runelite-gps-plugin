@@ -202,12 +202,12 @@ public class RoutePreferencesTest
 		RouteSession session = plugin.session();
 		session.begin(1, targets);
 		session.settle(List.of(walk, viaBank), false, 10, () -> 0);
-		session.select(1);
+		session.select(viaBank, targets);
 
 		plugin.setBankPreferenceSeconds(30);
 		assertEquals(List.of(viaBank, walk), session.routes());
 		assertSame(viaBank, session.displayed(targets));
-		session.select(1);
+		session.select(walk, targets);
 		assertSame(walk, session.displayed(targets));
 	}
 

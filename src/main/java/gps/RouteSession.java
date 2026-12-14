@@ -36,23 +36,17 @@ import java.util.function.*;
     private int returnTile = WorldPointUtil.UNDEFINED;
     @Getter private volatile boolean inFlight;
     // Whether the last generation left routes unshown (the cost cap or the route-count budget).
-    private volatile boolean moreLikely;
+    @Getter private volatile boolean canLoadMore;
     // Start, targets and limit the alternatives were last generated from, reused by exclusion,
     // mode and show-more edits so they re-run against the same destination.
-    @Getter private volatile int lastStart = WorldPointUtil.UNDEFINED;
+    @Getter private volatile int lastStart = WorldPointUtil.UNDEFINED, lastLimit;
     @Getter private volatile Set<Integer> lastTargets = Set.of();
-    @Getter private volatile int lastLimit;
     @Getter private int limit = AlternativeRoutesService.MAX_ROUTES;
     @Getter private int costMultiple = DEFAULT_COST_MULTIPLE;
 
     List<RouteOption> routes() { return routes.get(); }
 
-    boolean canLoadMore() { return moreLikely; }
-
     void setLimit(int limit) { this.limit = limit; }
-
-    /** A fresh destination starts at the default cost band; "show more" widens it from there. */
-    void resetCostMultiple() { costMultiple = DEFAULT_COST_MULTIPLE; }
 
     void resetBudget(int defaultLimit) {
         costMultiple = DEFAULT_COST_MULTIPLE;
@@ -73,7 +67,9 @@ import java.util.function.*;
     void begin(int start, Set<Integer> targets, AlternativeRoutesMode mode, int returnTile) {
         Set<Integer> ends = targets == null ? Set.of() : Set.copyOf(targets);
         if (!ends.equals(lastTargets) || this.mode != mode || this.returnTile != returnTile) {
+            // Manual destinations and Quest Helper messages both start here.
             clearSelection();
+            costMultiple = DEFAULT_COST_MULTIPLE;
             committed = null;
         }
         this.mode = mode;
@@ -86,7 +82,7 @@ import java.util.function.*;
 
     void resetPage(boolean searching) {
         routes.set(List.of());
-        moreLikely = false;
+        canLoadMore = false;
         inFlight = searching;
         if (!searching) committed = null;
     }
@@ -107,10 +103,10 @@ import java.util.function.*;
      */
     void settle(List<RouteOption> ordered, boolean wasMoreLikely, int cap, IntSupplier progressOfSelected) {
         routes.set(ordered);
-        moreLikely = !ordered.isEmpty() && wasMoreLikely && limit < cap;
+        canLoadMore = !ordered.isEmpty() && wasMoreLikely && limit < cap;
         if (afterPickup != null || selected != null) {
-            selected = afterPickup == null ? rematch(selected, ordered, progressOfSelected.getAsInt(), mode)
-                : rematch(afterPickup, ordered, -1, mode);
+            selected = afterPickup == null ? rematch(selected, ordered, progressOfSelected.getAsInt())
+                : rematch(afterPickup, ordered, -1);
             afterPickup = null;
             pickReplaced = selected == null;
         }
@@ -144,18 +140,23 @@ import java.util.function.*;
         return inFlight && !currentTargets.isEmpty() && displayed(currentTargets) == null;
     }
 
-    /** Toggles the pick at {@code index} (clicking the shown route hides it). False when out of range. */
-    boolean select(int index) {
-        List<RouteOption> page = routes.get();
-        return index >= 0 && index < page.size() && select(page.get(index), lastTargets);
-    }
-
-    boolean contains(RouteOption route, Set<Integer> targets) {
-        return lastTargets.equals(targets) && routes.get().contains(route);
+    /** Only a unique replacement with the same path and withdrawals can inherit a delayed click. */
+    private RouteOption replacement(RouteOption clicked) {
+        RouteOption match = null;
+        for (var route : routes()) {
+            if (!route.fromHere(mode) || !route.sameChoice(clicked)) continue;
+            if (match != null) return null;
+            match = route;
+        }
+        return match;
     }
 
     boolean select(RouteOption route, Set<Integer> targets) {
-        if (!contains(route, targets) || !route.fromHere(mode)) return false;
+        if (!lastTargets.equals(targets) || !route.fromHere(mode)) return false;
+        if (!routes().contains(route)) {
+            route = replacement(route);
+            if (route == null || route == selected) return false;
+        }
         afterPickup = null;
         pickReplaced = false;
         selected = selected == route ? null : route;
@@ -168,7 +169,7 @@ import java.util.function.*;
      * destination or the last generation left nothing unshown.
      */
     boolean widen(int defaultLimit, int cap) {
-        if (lastTargets.isEmpty() || !moreLikely) return false;
+        if (lastTargets.isEmpty() || !canLoadMore) return false;
         costMultiple += COST_MULTIPLE_STEP;
         limit = Math.min(limit + defaultLimit, cap);
         return true;
@@ -178,7 +179,7 @@ import java.util.function.*;
      * Whether a new generation is needed: there is a target, and either it changed since the last
      * generation or the last generation was allowed fewer routes than wanted now.
      */
-    static boolean shouldAutoCompute(Set<Integer> targets, Set<Integer> lastTargets, int lastLimit, int desiredLimit) {
+    boolean shouldAutoCompute(Set<Integer> targets, int desiredLimit) {
         return !targets.isEmpty() && (!targets.equals(lastTargets) || lastLimit < desiredLimit);
     }
 
@@ -189,16 +190,12 @@ import java.util.function.*;
      * equivalent route continues with the remaining methods. At the pickup tile a fresh
      * carried route can take over if it reaches the same destination without banking.
      */
-    static RouteOption rematch(RouteOption previous, List<RouteOption> routes, int progress) {
-        return rematch(previous, routes, progress, AlternativeRoutesMode.OWNED_INVENTORY);
-    }
-
-    private static RouteOption rematch(RouteOption previous, List<RouteOption> routes, int progress, AlternativeRoutesMode mode) {
-        List<TeleportMethod> methods = previous.getMethods();
-        List<Integer> edges = previous.getMethodEdgeIndexes();
+    RouteOption rematch(RouteOption previous, List<RouteOption> routes, int progress) {
+        var methods = previous.getMethods();
+        var edges = previous.getMethodEdgeIndexes();
         int consumed = 0;
         while (consumed < methods.size() && consumed < edges.size() && edges.get(consumed) <= progress) consumed++;
-        List<TeleportMethod> remaining = methods.subList(consumed, methods.size());
+        var remaining = methods.subList(consumed, methods.size());
         int bank = RouteItemCue.bankStep(previous);
         boolean pickup = previous.isOncePacked() || bank >= 0 && progress >= bank && !previous.isRoundTrip();
         for (var route : routes) {

@@ -17,8 +17,8 @@ import static org.junit.Assert.assertTrue;
  * and the "more" budget, with the decisions that used to be spread over eleven plugin fields:
  * a fresh destination shows nothing until its routes settle, a same-destination regeneration
  * keeps the current route on screen, a pick survives a regeneration when an equivalent route
- * exists (matching what is LEFT of the plan) unless it was never started and something far
- * better appeared, a stale page for another destination is never shown, and "more" widens the
+ * exists (matching what is LEFT of the plan), a stale page for another destination is never
+ * shown, and "more" widens the
  * band and the count up to the cap.
  */
 public class RouteSessionTest
@@ -67,11 +67,11 @@ public class RouteSessionTest
 		RouteOption a = route(100, SPELL);
 		RouteOption b = route(150, RING);
 		session.settle(List.of(a, b), false, 250, () -> 0);
-		assertTrue(session.select(1));
+		assertTrue(session.select(b, T1));
 		assertSame(b, session.displayed(T1));
-		assertTrue("clicking the shown route hides it", session.select(1));
+		assertTrue("clicking the shown route hides it", session.select(b, T1));
 		assertSame("the best route is the fallback", a, session.displayed(T1));
-		assertFalse("out of range", session.select(9));
+		assertFalse("absent from this page", session.select(route(90, CART), T1));
 		assertFalse("nothing was left unshown", session.canLoadMore());
 	}
 
@@ -83,7 +83,7 @@ public class RouteSessionTest
 		RouteOption a = route(100, SPELL);
 		RouteOption b = route(150, RING);
 		session.settle(List.of(a, b), false, 250, () -> 0);
-		session.select(1);
+		session.select(b, T1);
 
 		session.begin(2, T1);
 		assertTrue(session.inFlight());
@@ -104,7 +104,7 @@ public class RouteSessionTest
 		RouteOption a = route(100, SPELL);
 		RouteOption b = route(300, RING);
 		session.settle(List.of(a, b), false, 250, () -> 0);
-		session.select(1);
+		session.select(b, T1);
 
 		session.begin(1, T1);
 		RouteOption a2 = route(100, SPELL);
@@ -139,13 +139,14 @@ public class RouteSessionTest
 	@Test
 	public void rematchMatchesWhatIsLeftOfThePlan()
 	{
+		var session = new RouteSession();
 		RouteOption previous = route(200, List.of(SPELL, CART), List.of(3, 8));
 		RouteOption remainder = route(120, CART);
 		RouteOption whole = route(200, SPELL, CART);
-		assertSame("nothing consumed: the full sequence", whole, RouteSession.rematch(previous, List.of(remainder, whole), 0));
+		assertSame("nothing consumed: the full sequence", whole, session.rematch(previous, List.of(remainder, whole), 0));
 		assertSame("the spell's edge is behind the player: the remainder", remainder,
-			RouteSession.rematch(previous, List.of(remainder, whole), 5));
-		assertNull(RouteSession.rematch(previous, List.of(route(50, RING)), 0));
+			session.rematch(previous, List.of(remainder, whole), 5));
+		assertNull(session.rematch(previous, List.of(route(50, RING)), 0));
 	}
 
 	@Test
@@ -237,9 +238,14 @@ public class RouteSessionTest
 	@Test
 	public void autoComputeFollowsTargetAndRouteLimitChanges()
 	{
-		assertTrue(RouteSession.shouldAutoCompute(T1, Set.of(), 0, 10));
-		assertTrue("the last run was allowed fewer routes than wanted now", RouteSession.shouldAutoCompute(T1, T1, 1, 10));
-		assertFalse(RouteSession.shouldAutoCompute(T1, T1, 10, 10));
-		assertFalse("no target", RouteSession.shouldAutoCompute(Set.of(), T1, 0, 10));
+		var session = new RouteSession();
+		assertTrue(session.shouldAutoCompute(T1, 10));
+		session.setLimit(1);
+		session.begin(1, T1);
+		assertTrue("the last run was allowed fewer routes than wanted now", session.shouldAutoCompute(T1, 10));
+		session.setLimit(10);
+		session.begin(1, T1);
+		assertFalse(session.shouldAutoCompute(T1, 10));
+		assertFalse("no target", session.shouldAutoCompute(Set.of(), 10));
 	}
 }
