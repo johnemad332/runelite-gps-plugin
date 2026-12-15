@@ -79,7 +79,7 @@ public class PluginMessageBridgeTest
 		data.put(PluginMessageCodec.KEY_SOURCE, "Quest Helper");
 		bridge.receive(path(data));
 
-		verify(plugin).setTargetSource("Quest Helper");
+		verify(plugin).setTargetSource("Quest Helper", Set.of(TARGET));
 		verify(plugin).armJourney();
 		ArgumentCaptor<Set<Integer>> ends = ArgumentCaptor.forClass(Set.class);
 		verify(plugin).setDestination(eq(START), ends.capture(), eq(false));

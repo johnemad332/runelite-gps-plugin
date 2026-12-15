@@ -57,7 +57,7 @@ public class PohRouteProgressTest
 	@Before
 	public void setUp() throws ReflectiveOperationException
 	{
-		var fossil = ShortestPathPlugin.class.getDeclaredField("fossilTravel");
+		var fossil = ShortestPathPlugin.class.getDeclaredField("fossils");
 		fossil.setAccessible(true);
 		fossil.set(plugin, new FossilTravel(client, null));
 		when(config.getAllTransports()).thenReturn(new Transport[0]);

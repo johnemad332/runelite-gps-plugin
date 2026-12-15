@@ -58,61 +58,55 @@ public class WorldPointUtil {
     /**
      * Unpacks a packed world point into a new {@link WorldPoint} instance.
      *
-     * @param packedPoint packed coordinate.
+     * @param tile packed coordinate.
      * @return decoded {@link WorldPoint}.
      */
-    public static WorldPoint unpackWorldPoint(int packedPoint) {
-        int x = unpackWorldX(packedPoint);
-        int y = unpackWorldY(packedPoint);
-        int plane = unpackWorldPlane(packedPoint);
-        return new WorldPoint(x, y, plane);
+    public static WorldPoint unpackWorldPoint(int tile) {
+        return new WorldPoint(unpackWorldX(tile), unpackWorldY(tile), unpackWorldPlane(tile));
     }
 
     /**
      * Extracts the x component from a packed world point.
      *
-     * @param packedPoint packed coordinate.
+     * @param tile packed coordinate.
      * @return x value.
      */
-    public static int unpackWorldX(int packedPoint) { return packedPoint & 0x7FFF; }
+    public static int unpackWorldX(int tile) { return tile & 0x7FFF; }
 
     /**
      * Extracts the y component from a packed world point.
      *
-     * @param packedPoint packed coordinate.
+     * @param tile packed coordinate.
      * @return y value.
      */
-    public static int unpackWorldY(int packedPoint) { return (packedPoint >> 15) & 0x7FFF; }
+    public static int unpackWorldY(int tile) { return (tile >> 15) & 0x7FFF; }
 
     /**
      * Extracts the plane component from a packed world point.
      *
-     * @param packedPoint packed coordinate.
+     * @param tile packed coordinate.
      * @return plane value (0..3).
      */
-    public static int unpackWorldPlane(int packedPoint) { return (packedPoint >> 30) & 0x3; }
+    public static int unpackWorldPlane(int tile) { return tile >>> 30; }
 
     /**
      * Offsets a packed world point by {@code (dx, dy)} on the same plane.
      *
-     * @param packedPoint base packed point.
+     * @param tile base packed point.
      * @param dx          delta x to add.
      * @param dy          delta y to add.
      * @return packed point after applying deltas.
      */
-    public static int dxdy(int packedPoint, int dx, int dy) {
-        int x = unpackWorldX(packedPoint);
-        int y = unpackWorldY(packedPoint);
-        int z = unpackWorldPlane(packedPoint);
-        return packWorldPoint(x + dx, y + dy, z);
+    public static int dxdy(int tile, int dx, int dy) {
+        return packWorldPoint(unpackWorldX(tile) + dx, unpackWorldY(tile) + dy, unpackWorldPlane(tile));
     }
 
     /**
      * Computes the distance between two packed points using Chebyshev metric
      * (diagonal = 1).
      */
-    public static int distanceBetween(int previousPacked, int currentPacked) {
-        return distanceBetween(previousPacked, currentPacked, 1);
+    public static int distanceBetween(int from, int to) {
+        return distanceBetween(from, to, 1);
     }
 
     /** Distance to the closest tile on this plane. An empty set has no reachable target. */
@@ -126,22 +120,22 @@ public class WorldPointUtil {
      * Computes the 2D distance (ignoring plane) between two packed points using
      * Chebyshev metric (diagonal = 1).
      */
-    public static int distanceBetween2D(int previousPacked, int currentPacked) {
-        return distanceBetween2D(previousPacked, currentPacked, 1);
+    public static int distanceBetween2D(int from, int to) {
+        return distanceBetween2D(from, to, 1);
     }
 
     /**
      * Computes distance between two packed points with selectable distance metric.
      *
-     * @param previousPacked first packed point.
-     * @param currentPacked  second packed point.
-     * @param diagonal       {@code 1} for Chebyshev (max), {@code 2} for Manhattan
+     * @param from first packed point.
+     * @param to  second packed point.
+     * @param metric       {@code 1} for Chebyshev (max), {@code 2} for Manhattan
      *                       (sum). Otherwise returns Euclidean squared distance.
      * @return distance or {@code Integer.MAX_VALUE} if plane differs.
      */
-    public static int distanceBetween(int previousPacked, int currentPacked, int diagonal) {
-        return unpackWorldPlane(previousPacked) == unpackWorldPlane(currentPacked)
-            ? distanceBetween2D(previousPacked, currentPacked, diagonal) : Integer.MAX_VALUE;
+    public static int distanceBetween(int from, int to, int metric) {
+        return unpackWorldPlane(from) == unpackWorldPlane(to)
+            ? distanceBetween2D(from, to, metric) : Integer.MAX_VALUE;
     }
 
     /**
@@ -150,47 +144,46 @@ public class WorldPointUtil {
      *
      * @see #distanceBetween(int, int, int, int, int, int, int)
      */
-    public static int distanceBetween2D(int previousPacked, int currentPacked, int diagonal) {
-        return distanceBetween2D(unpackWorldX(previousPacked), unpackWorldY(previousPacked),
-            unpackWorldX(currentPacked), unpackWorldY(currentPacked), diagonal);
+    public static int distanceBetween2D(int from, int to, int metric) {
+        return distanceBetween2D(unpackWorldX(from), unpackWorldY(from),
+            unpackWorldX(to), unpackWorldY(to), metric);
     }
 
     /**
      * Computes distance between two coordinates with selectable metric; returns
      * {@code Integer.MAX_VALUE} if planes differ.
      *
-     * @param previousX x of first point.
-     * @param previousY y of first point.
-     * @param previousZ plane of first point.
-     * @param currentX  x of second point.
-     * @param currentY  y of second point.
-     * @param currentZ  plane of second point.
-     * @param diagonal  metric selector ({@code 1}=Chebyshev, {@code 2}=Manhattan,
+     * @param ax x of first point.
+     * @param ay y of first point.
+     * @param az plane of first point.
+     * @param bx  x of second point.
+     * @param by  y of second point.
+     * @param bz  plane of second point.
+     * @param metric  metric selector ({@code 1}=Chebyshev, {@code 2}=Manhattan,
      *                  otherwise Euclidean squared distance).
      * @return distance or {@code Integer.MAX_VALUE} if planes differ.
      */
-    public static int distanceBetween(int previousX, int previousY, int previousZ, int currentX, int currentY, int currentZ, int diagonal) {
-        return previousZ == currentZ ? distanceBetween2D(previousX, previousY, currentX, currentY, diagonal) : Integer.MAX_VALUE;
+    public static int distanceBetween(int ax, int ay, int az, int bx, int by, int bz, int metric) {
+        return az == bz ? distanceBetween2D(ax, ay, bx, by, metric) : Integer.MAX_VALUE;
     }
 
     /**
      * Computes a 2D distance using either Chebyshev, Manhattan or Euclidean squared
      * distance metric.
      *
-     * @param previousX x of first point.
-     * @param previousY y of first point.
-     * @param currentX  x of second point.
-     * @param currentY  y of second point.
-     * @param diagonal  metric selector ({@code 1}=Chebyshev, {@code 2}=Manhattan,
+     * @param ax x of first point.
+     * @param ay y of first point.
+     * @param bx  x of second point.
+     * @param by  y of second point.
+     * @param metric  metric selector ({@code 1}=Chebyshev, {@code 2}=Manhattan,
      *                  otherwise Euclidean squared distance).
      * @return distance.
      */
-    public static int distanceBetween2D(int previousX, int previousY, int currentX, int currentY, int diagonal) {
-        int dx = previousX - currentX;
-        int dy = previousY - currentY;
+    public static int distanceBetween2D(int ax, int ay, int bx, int by, int metric) {
+        int dx = Math.abs(ax - bx), dy = Math.abs(ay - by);
 
-        if (diagonal == CHEBYSHEV_DISTANCE_METRIC) return Math.max(Math.abs(dx), Math.abs(dy));
-        else if (diagonal == MANHATTAN_DISTANCE_METRIC) return Math.abs(dx) + Math.abs(dy);
+        if (metric == CHEBYSHEV_DISTANCE_METRIC) return Math.max(dx, dy);
+        else if (metric == MANHATTAN_DISTANCE_METRIC) return dx + dy;
 
         return dx * dx + dy * dy;
     }
@@ -208,9 +201,9 @@ public class WorldPointUtil {
      *
      * @see #distanceBetween(int, int, int, int, int, int, int)
      */
-    public static int distanceBetween(WorldPoint previous, WorldPoint current, int diagonal) {
+    public static int distanceBetween(WorldPoint previous, WorldPoint current, int metric) {
         return distanceBetween(previous.getX(), previous.getY(), previous.getPlane(),
-            current.getX(), current.getY(), current.getPlane(), diagonal);
+            current.getX(), current.getY(), current.getPlane(), metric);
     }
 
     /** A named surface rectangle stored as name, x, y, width, height in a game data table. */
@@ -223,10 +216,8 @@ public class WorldPointUtil {
      * respecting plane.
      * Returns {@code Integer.MAX_VALUE} if the plane differs.
      */
-    public static int distanceToArea(int packedPoint, WorldArea area) {
-        int plane = unpackWorldPlane(packedPoint);
-        if (area.getPlane() != plane) return Integer.MAX_VALUE;
-        return distanceToArea2D(packedPoint, area);
+    public static int distanceToArea(int tile, WorldArea area) {
+        return area.getPlane() == unpackWorldPlane(tile) ? distanceToArea2D(tile, area) : Integer.MAX_VALUE;
     }
 
     /**
@@ -234,45 +225,43 @@ public class WorldPointUtil {
      * plane, equivalent to
      * {@link WorldArea#distanceTo(WorldPoint)} semantics in 2D.
      */
-    public static int distanceToArea2D(int packedPoint, WorldArea area) {
-        int y = unpackWorldY(packedPoint);
-        int x = unpackWorldX(packedPoint);
-        int areaMaxX = area.getX() + area.getWidth() - 1;
-        int areaMaxY = area.getY() + area.getHeight() - 1;
-        int dx = Math.max(Math.max(area.getX() - x, 0), x - areaMaxX);
-        int dy = Math.max(Math.max(area.getY() - y, 0), y - areaMaxY);
-
-        return Math.max(dx, dy);
+    public static int distanceToArea2D(int tile, WorldArea area) {
+        return Math.max(gap(unpackWorldX(tile) - area.getX(), area.getWidth()),
+            gap(unpackWorldY(tile) - area.getY(), area.getHeight()));
     }
 
-    static int unpackChunkTemplateY(int chunkData) { return (chunkData >> 3 & 0x7FF) * CHUNK_SIZE; }
+    private static int gap(int offset, int size) {
+        return Math.max(0, Math.max(-offset, offset - size + 1));
+    }
 
-    static int unpackChunkTemplateX(int chunkData) { return (chunkData >> 14 & 0x3FF) * CHUNK_SIZE; }
+    static int unpackChunkTemplateY(int chunk) { return (chunk >> 3 & 0x7FF) * CHUNK_SIZE; }
 
-    private static int unpackChunkTemplatePlane(int chunkData) { return chunkData >> 24 & 0x3; }
+    static int unpackChunkTemplateX(int chunk) { return (chunk >> 14 & 0x3FF) * CHUNK_SIZE; }
+
+    private static int unpackChunkTemplatePlane(int chunk) { return chunk >> 24 & 0x3; }
 
     /**
      * A one-line summary of an instance's template chunk origins, for debug logging: how many
      * distinct ones, their x and y spans and planes, so a house's 7040 band shows at a glance.
      * "not an instance" when the world view isn't one.
      */
-    public static String describeInstanceChunks(WorldView worldView) {
-        if (worldView == null || !worldView.isInstance()) return "not an instance";
-        int[][][] chunks = worldView.getInstanceTemplateChunks();
+    public static String describeInstanceChunks(WorldView view) {
+        if (view == null || !view.isInstance()) return "not an instance";
+        int[][][] chunks = view.getInstanceTemplateChunks();
         if (chunks == null) return "no chunk data";
-        Set<Integer> seen = new HashSet<>();
+        var seen = new HashSet<Integer>();
         var planes = new TreeSet<Integer>();
         var xs = new IntSummaryStatistics();
         var ys = new IntSummaryStatistics();
-        for (var planeChunks : chunks) {
-            if (planeChunks == null) continue;
-            for (var column : planeChunks) {
+        for (var layer : chunks) {
+            if (layer == null) continue;
+            for (var column : layer) {
                 if (column == null) continue;
-                for (int chunkData : column) {
-                    if (chunkData == -1 || !seen.add(chunkData)) continue;
-                    xs.accept(unpackChunkTemplateX(chunkData));
-                    ys.accept(unpackChunkTemplateY(chunkData));
-                    planes.add(unpackChunkTemplatePlane(chunkData));
+                for (int chunk : column) {
+                    if (chunk == -1 || !seen.add(chunk)) continue;
+                    xs.accept(unpackChunkTemplateX(chunk));
+                    ys.accept(unpackChunkTemplateY(chunk));
+                    planes.add(unpackChunkTemplatePlane(chunk));
                 }
             }
         }
@@ -282,19 +271,19 @@ public class WorldPointUtil {
         return text.toString();
     }
 
-    public static int fromLocalInstance(Client client, Player localPlayer) {
-        int worldViewId = localPlayer.getWorldView().getId();
-        if (worldViewId != WorldView.TOPLEVEL) {
+    public static int fromLocalInstance(Client client, Player player) {
+        int id = player.getWorldView().getId();
+        if (id != WorldView.TOPLEVEL) {
             // The boat is a WorldEntity in the top level; byIndex is briefly null during view
             // transitions (boarding, chunk swaps) — a single NPE here used to stall every
             // position consumer for the rest of the session. Resolution goes through
             // RuneLite's own fromLocalInstance, which stays correct on the open sea
             // (port-tasks' path matching depends on the same call mid-sail).
-            WorldEntity worldEntity = client.getTopLevelWorldView().worldEntities().byIndex(worldViewId);
-            LocalPoint boatLocal = worldEntity == null ? null : worldEntity.getLocalLocation();
-            return boatLocal == null ? UNDEFINED : fromLocalInstance(client, boatLocal);
+            var entity = client.getTopLevelWorldView().worldEntities().byIndex(id);
+            LocalPoint boat = entity == null ? null : entity.getLocalLocation();
+            return boat == null ? UNDEFINED : fromLocalInstance(client, boat);
         }
-        return fromLocalInstance(client, localPlayer.getLocalLocation());
+        return fromLocalInstance(client, player.getLocalLocation());
     }
 
     /**
@@ -303,20 +292,20 @@ public class WorldPointUtil {
      * underlying template chunk mapping and rotation.
      *
      * @param client     RuneLite client.
-     * @param localPoint local scene coordinate.
+     * @param point local scene coordinate.
      * @return packed world point.
      */
-    public static int fromLocalInstance(Client client, LocalPoint localPoint) {
-        WorldView worldView = client.getWorldView(localPoint.getWorldView());
-        int plane = worldView.getPlane();
+    public static int fromLocalInstance(Client client, LocalPoint point) {
+        var view = client.getWorldView(point.getWorldView());
+        int plane = view.getPlane();
 
-        if (!worldView.isInstance()) {
-            return packWorldPoint((localPoint.getX() >> LOCAL_COORD_BITS) + worldView.getBaseX(),
-                (localPoint.getY() >> LOCAL_COORD_BITS) + worldView.getBaseY(),
+        if (!view.isInstance()) {
+            return packWorldPoint((point.getX() >> LOCAL_COORD_BITS) + view.getBaseX(),
+                (point.getY() >> LOCAL_COORD_BITS) + view.getBaseY(),
                 plane);
         }
 
-        return packWorldPoint(WorldPoint.fromLocalInstance(client, localPoint, plane));
+        return packWorldPoint(WorldPoint.fromLocalInstance(client, point, plane));
     }
 
     /**
@@ -327,21 +316,17 @@ public class WorldPointUtil {
      * original point.
      *
      * @param client      RuneLite client.
-     * @param packedPoint packed world coordinate.
+     * @param tile packed world coordinate.
      * @return list of packed coordinates valid in the current instance.
      */
-    public static PrimitiveIntList toLocalInstance(Client client, int packedPoint) {
-        WorldView worldView = client.getTopLevelWorldView();
+    public static PrimitiveIntList toLocalInstance(Client client, int tile) {
+        var view = client.getTopLevelWorldView();
 
-        var worldPoints = new PrimitiveIntList();
-        if (!worldView.isInstance()) {
-            worldPoints.add(packedPoint);
-            return worldPoints;
-        }
-
-        for (WorldPoint tile : WorldPoint.toLocalInstance(worldView, unpackWorldPoint(packedPoint)))
-            worldPoints.add(packWorldPoint(tile));
-        return worldPoints;
+        var tiles = new PrimitiveIntList();
+        if (!view.isInstance()) tiles.add(tile);
+        else for (WorldPoint point : WorldPoint.toLocalInstance(view, unpackWorldPoint(tile)))
+            tiles.add(packWorldPoint(point));
+        return tiles;
     }
 
     /**
@@ -351,14 +336,14 @@ public class WorldPointUtil {
      * otherwise.
      *
      * @param client      RuneLite client.
-     * @param packedPoint packed world point.
+     * @param tile packed world point.
      * @return {@link LocalPoint} or {@code null} if out of scene or plane.
      */
-    public static LocalPoint toLocalPoint(Client client, int packedPoint) {
-        WorldView worldView = client.getTopLevelWorldView();
+    public static LocalPoint toLocalPoint(Client client, int tile) {
+        var view = client.getTopLevelWorldView();
 
-        if (worldView.getPlane() != unpackWorldPlane(packedPoint)) return null;
+        if (view.getPlane() != unpackWorldPlane(tile)) return null;
 
-        return LocalPoint.fromWorld(worldView, unpackWorldX(packedPoint), unpackWorldY(packedPoint));
+        return LocalPoint.fromWorld(view, unpackWorldX(tile), unpackWorldY(tile));
     }
 }

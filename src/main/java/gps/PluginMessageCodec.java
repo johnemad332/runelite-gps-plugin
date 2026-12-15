@@ -1,5 +1,6 @@
 package gps;
 
+import static gps.WorldPointUtil.*;
 import gps.pathfinder.*;
 import gps.transport.*;
 import java.util.*;
@@ -43,7 +44,7 @@ final class PluginMessageCodec {
 
     /** The config override carried by the message, or an empty map when there is none. */
     @SuppressWarnings("unchecked") static Map<String, Object> configOverrideOf(Map<String, Object> data) {
-        Object override = data.get(KEY_CONFIG_OVERRIDE);
+        var override = data.get(KEY_CONFIG_OVERRIDE);
         return override instanceof Map<?, ?> ? (Map<String, Object>) override : Map.of();
     }
 
@@ -54,29 +55,29 @@ final class PluginMessageCodec {
      * A target of an unknown type counts as no target.
      */
     static PathRequest parsePath(Map<String, Object> data) {
-        Object objStart = data.get(KEY_START);
-        Object objTarget = data.get(KEY_TARGET);
-        if (objStart == null && objTarget == null) return null;
-        int start = packed(objStart);
+        var from = data.get(KEY_START);
+        var end = data.get(KEY_TARGET);
+        if (from == null && end == null) return null;
+        int start = packed(from);
 
-        Set<Integer> targets = new HashSet<>();
-        Collection<?> requested = objTarget instanceof Set<?> ? (Set<?>) objTarget
-            : objTarget instanceof Integer || objTarget instanceof WorldPoint ? List.of(objTarget) : List.of();
+        var targets = new HashSet<Integer>();
+        Collection<?> requested = end instanceof Set<?> ? (Set<?>) end
+            : end instanceof Integer || end instanceof WorldPoint ? List.of(end) : List.of();
         for (var target : requested) {
             int tile = packed(target);
-            if (tile == WorldPointUtil.UNDEFINED) return null;
+            if (tile == UNDEFINED) return null;
             targets.add(tile);
         }
 
-        Object objSource = data.get(KEY_SOURCE);
-        String source = objSource instanceof String && !((String) objSource).isEmpty() ? (String) objSource : DEFAULT_SOURCE;
+        var name = data.get(KEY_SOURCE);
+        String source = name instanceof String && !((String) name).isEmpty() ? (String) name : DEFAULT_SOURCE;
         return new PathRequest(start, targets, source);
     }
 
     private static int packed(Object value) {
         if (value instanceof Integer) return (Integer) value;
-        if (value instanceof WorldPoint) return WorldPointUtil.packWorldPoint((WorldPoint) value);
-        return WorldPointUtil.UNDEFINED;
+        if (value instanceof WorldPoint) return packWorldPoint((WorldPoint) value);
+        return UNDEFINED;
     }
 
     /**
@@ -86,25 +87,20 @@ final class PluginMessageCodec {
      */
     static Map<String, Object> encodeTransports(List<PathStep> path,
         BiFunction<PathStep, PathStep, ? extends Iterable<Transport>> transportsForEdge) {
-        List<WorldPoint> origins = new ArrayList<>();
-        List<WorldPoint> destinations = new ArrayList<>();
-        List<String> objectInfos = new ArrayList<>();
-        List<String> displayInfos = new ArrayList<>();
+        var origins = new ArrayList<WorldPoint>();
+        var destinations = new ArrayList<WorldPoint>();
+        var objectInfos = new ArrayList<String>();
+        var displayInfos = new ArrayList<String>();
         for (int i = 1; i < path.size(); i++) {
-            PathStep from = path.get(i - 1);
-            PathStep to = path.get(i);
+            var from = path.get(i - 1);
+            var to = path.get(i);
             for (var transport : transportsForEdge.apply(from, to)) {
-                origins.add(WorldPointUtil.unpackWorldPoint(from.getPackedPosition()));
-                destinations.add(WorldPointUtil.unpackWorldPoint(to.getPackedPosition()));
+                origins.add(unpackWorldPoint(from.getPackedPosition()));
+                destinations.add(unpackWorldPoint(to.getPackedPosition()));
                 objectInfos.add(transport.getObjectInfo());
                 displayInfos.add(transport.getDisplayInfo());
             }
         }
-        Map<String, Object> data = new HashMap<>();
-        data.put("origin", origins);
-        data.put("destination", destinations);
-        data.put("objectInfo", objectInfos);
-        data.put("displayInfo", displayInfos);
-        return data;
+        return Map.of("origin", origins, "destination", destinations, "objectInfo", objectInfos, "displayInfo", displayInfos);
     }
 }

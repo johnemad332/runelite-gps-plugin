@@ -125,6 +125,8 @@ final class NoticesView extends JPanel {
             hasTarget, showingArrival, arrivalImmediate, mode == AlternativeRoutesMode.ALL_EVERYTHING);
         if (status != null && hasTarget && plugin.getUnreachableCause() == AlternativeRoutesService.UnreachableCause.SEARCH_LIMIT)
             status = statusText("searchLimit", Kind.WARNING);
+        String hint = calculating ? null : plugin.questHint();
+        if (hint != null) status = new Status(hint, Kind.INFO);
         if (status != null) add(banner(status.kind.icon, status.text, status.kind.accent, null));
 
         // The sync hints (house, spirit trees, balloon logs) live here at the top: inside their

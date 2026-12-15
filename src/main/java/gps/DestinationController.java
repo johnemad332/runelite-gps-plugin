@@ -46,21 +46,29 @@ import net.runelite.api.*;
 
     void forgetCharacterTrip() {
         session.setAfterPickup(null);
-        if (isRoundTrip() || returning || bankTrip.isActive()) clear();
+        if (isRoundTrip() || returning || bankTrip.isActive() || quest()) clear();
     }
 
     boolean hasTargets() { return !targets.isEmpty(); }
 
     /** Attributes the destination for the GPS header: the sender's source, "map pin", or null. */
-    void setSource(String source) {
+    private int goal = UNDEFINED;
+
+    void setSource(String source) { setSource(source, Set.of()); }
+
+    void setSource(String source, Set<Integer> tiles) {
+        if (quest() != CompanionPlugins.QUEST_HELPER.equals(source) && hasTargets()) session.begin(UNDEFINED, Set.of());
+        goal = tiles.size() == 1 ? tiles.iterator().next() : UNDEFINED;
         this.source = source;
         placeName = null;
+        waypoint = null;
     }
 
     private int namedBankTile = UNDEFINED;
     private String namedBank;
 
     synchronized String headerLine() {
+        if (waypoint != null) return waypoint.action;
         String label = placeName;
         if (BankDetour.isBankSource(source)) {
             int tile = RouteVerdicts.arrivalTile(plugin.getDisplayedRoute());
@@ -73,10 +81,12 @@ import net.runelite.api.*;
         return BankDetour.headerLine(source, label, bankTrip.pending(), isRoundTrip());
     }
 
+    private void later(Runnable task) { plugin.getClientThread().invokeLater(task); }
+
     void routeToPlace(Destinations.Entry place) {
-        plugin.getClientThread().invokeLater(() -> {
+        later(() -> {
             if (plugin.getPlayerLocation() == UNDEFINED) return;
-            source = "search";
+            setSource("search");
             placeName = place.name;
             if (place.tiles.size() > 1) {
                 setTargets(place.tiles, null);
@@ -128,7 +138,7 @@ import net.runelite.api.*;
     }
 
     /** Clears the destination from another thread (the panel's Clear button). */
-    void clearLater() { plugin.getClientThread().invokeLater(this::clear); }
+    void clearLater() { later(this::clear); }
 
     /**
      * The player arrived: the destination clears, and a completed bank trip picks the destination
@@ -140,7 +150,7 @@ import net.runelite.api.*;
         var choice = packedChoice;
         clear();
         if (resume == null) return;
-        source = resume.source;
+        setSource(resume.source, resume.targets);
         placeName = resume.placeName;
         if (resume.marker != UNDEFINED) marker.pinNextAt(resume.marker);
         setTargets(resume.targets, null);
@@ -178,7 +188,7 @@ import net.runelite.api.*;
      * map pin, while the world-map pin stays on the place itself.
      */
     void setSearched(int packedPosition, String source) {
-        plugin.getClientThread().invokeLater(() -> {
+        later(() -> {
             setSource(source);
             setTarget(packedPosition);
         });
@@ -193,7 +203,7 @@ import net.runelite.api.*;
      */
     void setNearestCategory(Set<Integer> tiles, String source, boolean roundTrip) {
         if (tiles == null || tiles.isEmpty()) return;
-        plugin.getClientThread().invokeLater(() -> {
+        later(() -> {
             if (plugin.getPlayerLocation() == UNDEFINED) return;
             setSource(source);
             setTargets(tiles, null);
@@ -267,36 +277,42 @@ import net.runelite.api.*;
      * computation happens in the generation, auto-triggered on the next tick by the target-set
      * change. Hops to the client thread.
      */
-    void set(int newStart, Set<Integer> ends, boolean canReviveFiltered) {
-        set(newStart, ends, canReviveFiltered, null);
+    void set(int origin, Set<Integer> ends, boolean revive) {
+        set(origin, ends, revive, null);
     }
 
-    private void set(int newStart, Set<Integer> ends, boolean canReviveFiltered, String appendedCategory) {
+    private void set(int origin, Set<Integer> ends, boolean revive, String category) {
         plugin.getClientThread().invoke(() -> {
-            var pathfinderConfig = plugin.getPathfinderConfig();
+            var config = plugin.getPathfinderConfig();
             // The panel's method catalog is the single customization surface: methods the user has
             // excluded there are also excluded here.
-            pathfinderConfig.setExcludedMethods(plugin.getUserExclusions());
-            pathfinderConfig.refresh();
+            config.setExcludedMethods(plugin.getUserExclusions());
+            config.refresh();
+            // A start-only refresh must not turn a temporary staircase into the quest goal.
+            if (revive && waypoint != null && ends.equals(targets)) {
+                start = origin;
+                return;
+            }
             var sites = new HashSet<>(ends);
-            if ("bank".equals(appendedCategory)) pathfinderConfig.filterInaccessibleBanks(sites);
-            if (appendedCategory != null || (canReviveFiltered && ends.equals(targets))) sites.addAll(requestedTargets);
+            if ("bank".equals(category)) config.filterInaccessibleBanks(sites);
+            if (category != null || (revive && ends.equals(targets))) sites.addAll(requestedTargets);
             requestedTargets = Set.copyOf(sites);
-            if (BankDetour.isBankSource(source)) pathfinderConfig.filterInaccessibleBanks(sites);
-            pathfinderConfig.filterLocations(sites);
+            if (BankDetour.isBankSource(source)) config.filterInaccessibleBanks(sites);
+            config.filterLocations(sites);
             if (sites.isEmpty()) setTarget(UNDEFINED);
             else {
-                start = newStart;
+                start = origin;
+                waypoint = null;
                 targets = Set.copyOf(sites);
             }
         });
     }
 
     /** Keep a manual choice and its search range until the new results can confirm or replace it. */
-    void recalculateFrom(int newStart) {
+    void recalculateFrom(int origin) {
         if (session.selected() == null || !targets.equals(session.lastTargets())) session.resetBudget(routes.defaultLimit());
-        start = newStart;
-        routes.trigger(newStart, targets);
+        start = origin;
+        routes.trigger(origin, targets);
     }
 
     /** A single tile, expanded to its walkable ring; UNDEFINED clears. Client thread. */
@@ -311,13 +327,35 @@ import net.runelite.api.*;
     }
 
     private Set<Integer> walkable(int packed) {
-        var pathfinderConfig = plugin.getPathfinderConfig();
-        return Destinations.walkableTargets(pathfinderConfig != null ? pathfinderConfig.getMap() : null, packed,
-            pathfinderConfig != null ? pathfinderConfig::isTransportOrigin : null);
+        var config = plugin.getPathfinderConfig();
+        return Destinations.walkableTargets(config != null ? config.getMap() : null, packed,
+            config != null ? config::isTransportOrigin : null);
+    }
+
+    // Keep the original Quest Helper goal through intermediate doors and stairs.
+    // A plane change can happen without a new path message.
+    @Getter private volatile QuestStep waypoint;
+
+    boolean quest() { return CompanionPlugins.QUEST_HELPER.equals(source); }
+
+    void guide(int here) {
+        if (!quest() || here == UNDEFINED || !hasTargets()) return;
+        var step = QuestStep.next(plugin.getClient(), here, goal);
+        if (step == QuestStep.DONE) {
+            clear();
+            return;
+        }
+        if (step != waypoint) {
+            waypoint = step;
+            targets = step == null ? requestedTargets : walkable(step.tile);
+        }
+        // A stalled search has no path for the usual off-route detector to measure.
+        if (!plugin.isInCutscene() && targets.equals(session.lastTargets()) && !session.inFlight()
+            && session.routes().isEmpty() && distanceBetween(here, session.lastStart()) >= 16) recalculateFrom(here);
     }
 
     /** The target set as given (already expanded); empty clears. Client thread. */
-    private void setTargets(Set<Integer> newTargets, String appendedCategory) {
+    private void setTargets(Set<Integer> newTargets, String category) {
         // Any change of destination forgets a bank trip's saved route; a bank trip re-arms after.
         forgetBankTrip();
         if (newTargets == null || newTargets.isEmpty()) {
@@ -338,6 +376,6 @@ import net.runelite.api.*;
         journey.arm();
         // The routes themselves come from the tick-level auto-compute (keyed on the target-set
         // change) or the panel's "Find routes" button.
-        set(here, newTargets, false, appendedCategory);
+        set(here, newTargets, false, category);
     }
 }

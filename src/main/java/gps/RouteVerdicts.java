@@ -17,11 +17,9 @@ final class RouteVerdicts {
      */
     static boolean endTooFar(RouteOption route, Set<Integer> targets, int tolerance) {
         if (route.isReached()) return false;
-        List<PathStep> path = route.getPath();
+        var path = route.getPath();
         if (path == null || path.isEmpty() || targets.isEmpty()) return false;
-        int end = arrivalTile(route);
-        for (int target : targets) if (WorldPointUtil.distanceBetween(target, end) <= tolerance) return false;
-        return true;
+        return WorldPointUtil.nearestDistance(arrivalTile(route), targets) > tolerance;
     }
 
     /**

@@ -30,8 +30,8 @@ import static gps.AlternativeRoutesMode.*;
     // The async generator; created at startup with the planning copy, null before and after.
     @Getter private AlternativeRoutesService service;
     // Gear estimates live outside the navigation session. Updating these cannot replace the HUD route.
-    private AlternativeRoutesService gearService;
-    private volatile int gearRequest, liveRequest;
+    private AlternativeRoutesService planner;
+    private volatile int gearRequest, generation;
     private volatile List<RouteOption> suggestions = List.of();
     @Getter @Accessors(fluent = false) private volatile boolean missingGearIncluded, gearPlanningBusy;
     @Getter private volatile AlternativeRoutesMode mode = OWNED_PREPARED;
@@ -49,12 +49,12 @@ import static gps.AlternativeRoutesMode.*;
     }
 
     void shutdown() {
-        liveRequest++;
+        generation++;
         clearGear();
         panelVisible = false;
-        if (gearService != null) {
-            gearService.shutdown();
-            gearService = null;
+        if (planner != null) {
+            planner.shutdown();
+            planner = null;
         }
         if (service != null) {
             service.shutdown();
@@ -69,8 +69,10 @@ import static gps.AlternativeRoutesMode.*;
     }
 
     /** Panel (EDT) entry point: routing state is client-thread owned, so hop over (invoke runs inline when already there). */
+    private void onClient(Runnable task) { plugin.getClientThread().invoke(task); }
+
     void setMode(AlternativeRoutesMode newMode) {
-        plugin.getClientThread().invoke(() -> changeMode(newMode));
+        onClient(() -> changeMode(newMode));
     }
 
     private AlternativeRoutesMode liveMode() { return mode == OWNED_INVENTORY ? mode : OWNED_WITH_BANK; }
@@ -88,14 +90,14 @@ import static gps.AlternativeRoutesMode.*;
     }
 
     void setGearPlanningOpen(boolean open) {
-        plugin.getClientThread().invoke(() -> {
+        onClient(() -> {
             if (mode != OWNED_INVENTORY)
                 changeMode(open ? planningMode(missingGearIncluded) : OWNED_WITH_BANK);
         });
     }
 
     void setMissingGearIncluded(boolean include) {
-        plugin.getClientThread().invoke(() -> {
+        onClient(() -> {
             if (mode.showsPlanningRoutes()) changeMode(planningMode(include));
         });
     }
@@ -117,7 +119,7 @@ import static gps.AlternativeRoutesMode.*;
         gearRequest++;
         suggestions = List.of();
         gearPlanningBusy = false;
-        if (gearService != null) gearService.cancel();
+        if (planner != null) planner.cancel();
     }
 
     private void refreshGear() {
@@ -127,13 +129,14 @@ import static gps.AlternativeRoutesMode.*;
         gearPlanningBusy = service != null && !plugin.isInCutscene() && panelVisible && mode.showsPlanningRoutes() && !targets.isEmpty();
         refreshPanel();
         if (!gearPlanningBusy || session.inFlight()) return;
-        if (gearService == null) gearService = plugin.createRouteGenerator();
-        gearService.generateGear(session.lastStart(), targets, exclusions.copy(), missingGearIncluded, session.limit(), session.costMultiple(),
+        if (planner == null) planner = plugin.createRouteGenerator();
+        planner.generateGear(session.lastStart(), targets, exclusions.copy(), missingGearIncluded, session.limit(), session.costMultiple(),
             plugin.roundTripReturnTile(), plugin.routeEndpointTolerance(), (rows, methods, locks, done) -> {
                 if (!done) return;
-                plugin.getClientThread().invoke(() -> {
+                onClient(() -> {
                     if (request != gearRequest) return;
-                    suggestions = List.copyOf(rows);
+                    suggestions = plugin.questTarget() ? rows.stream().filter(plugin::questRoute)
+                        .collect(java.util.stream.Collectors.toUnmodifiableList()) : List.copyOf(rows);
                     gearPlanningBusy = false;
                     refreshPanel();
                 });
@@ -181,7 +184,7 @@ import static gps.AlternativeRoutesMode.*;
 
     /** "Search for more routes": widens the cost band and the route budget, then regenerates. */
     void loadMore() {
-        plugin.getClientThread().invoke(() -> {
+        onClient(() -> {
             // Each poll grows both dimensions of the cap so genuinely more routes surface (see
             // RouteSession.widen): the cost band and the route-count budget, toward the service's
             // runaway backstop. A new destination resets both.
@@ -220,9 +223,9 @@ import static gps.AlternativeRoutesMode.*;
         panelVisible = visible;
         plugin.getClientThread().invokeLater(() -> {
             if (panelVisible != visible || service == null) return;
-            int previous = liveRequest;
+            int previous = generation;
             if (visible) maybeAutoCompute();
-            if (previous == liveRequest && mode.showsPlanningRoutes()) refreshGear();
+            if (previous == generation && mode.showsPlanningRoutes()) refreshGear();
         });
     }
 
@@ -240,8 +243,8 @@ import static gps.AlternativeRoutesMode.*;
         // The session clears the committed route for a NEW destination (so the overlay stays blank
         // until the fresh routes settle) and keeps it for the same one; the previous routes go
         // immediately (the catalog stays) and the new ones stream in as they are found.
-        pendingClick = null;
-        int request = ++liveRequest;
+        pending = null;
+        int request = ++generation;
         var liveMode = liveMode();
         int home = plugin.roundTripReturnTile();
         session.begin(start, targets, liveMode, home);
@@ -250,8 +253,8 @@ import static gps.AlternativeRoutesMode.*;
         exclusions.markGenerated();
         refreshGear();
         service.generate(start, session.lastTargets(), exclusions.live(), liveMode, session.limit(), session.costMultiple(),
-            home, plugin.routeEndpointTolerance(), (rows, methods, locks, done) -> plugin.getClientThread().invoke(() -> {
-                if (request == liveRequest && service != null) onUpdate(rows, methods, locks, done);
+            home, plugin.routeEndpointTolerance(), (rows, methods, locks, done) -> onClient(() -> {
+                if (request == generation && service != null) onUpdate(rows, methods, locks, done);
             }));
     }
 
@@ -267,8 +270,8 @@ import static gps.AlternativeRoutesMode.*;
             // The session re-matches or drops the pick and commits the overlay's route in one step
             // (see RouteSession.settle); the tracker's progress is the pick's progress.
             session.settle(ordered, service.wasMoreLikely(), AlternativeRoutesService.MAX_ROUTES_CAP, plugin::displayedRouteProgress);
-            if (pendingClick != null && session.select(pendingClick, plugin.getPathTargets())) plugin.armJourney();
-            pendingClick = null;
+            if (pending != null && session.select(pending, plugin.getPathTargets())) plugin.armJourney();
+            pending = null;
             // The displayed route just settled: publish it to other plugins (postTransports).
             messages.postTransports();
             if (gearPlanningBusy) {
@@ -285,16 +288,16 @@ import static gps.AlternativeRoutesMode.*;
 
     private int selectionRequest;
     // An old card can still receive a click while its replacement page is streaming.
-    private RouteOption pendingClick;
+    private RouteOption pending;
 
     /** Act on the exact choice the player saw, even if the list has reordered since the click. */
     void select(RouteOption route, Set<Integer> targets) {
-        plugin.getClientThread().invoke(() -> {
+        onClient(() -> {
             if (!targets.equals(plugin.getPathTargets()) || !targets.equals(session.lastTargets())) return;
             int request = ++selectionRequest;
-            pendingClick = null;
+            pending = null;
             if (!route.isOncePacked()) {
-                if (session.inFlight() && !session.routes().contains(route)) pendingClick = route;
+                if (session.inFlight() && !session.routes().contains(route)) pending = route;
                 else selectReady(route, targets);
                 return;
             }
@@ -310,9 +313,9 @@ import static gps.AlternativeRoutesMode.*;
                 }
             }
             var excluded = exclusions.copy();
-            int journey = liveRequest;
-            service.searchPackedTrip(start, route, excluded, complete -> plugin.getClientThread().invoke(() -> {
-                if (request != selectionRequest || journey != liveRequest || !targets.equals(plugin.getPathTargets())) return;
+            int journey = generation;
+            service.searchPackedTrip(start, route, excluded, complete -> onClient(() -> {
+                if (request != selectionRequest || journey != generation || !targets.equals(plugin.getPathTargets())) return;
                 if (plugin.altStart() != start || !excluded.equals(exclusions.live())) return;
                 if (complete == null) {
                     plugin.bankForRoute(route);
@@ -355,7 +358,7 @@ import static gps.AlternativeRoutesMode.*;
     }
 
     void cancelPage() {
-        liveRequest++;
+        generation++;
         clearGear();
         if (service != null) service.cancel();
         session.resetPage(false);
@@ -374,9 +377,9 @@ import static gps.AlternativeRoutesMode.*;
             recompute();
             return;
         }
-        int request = liveRequest;
-        service.refreshCatalog(liveMode(), (newCatalog, newUnavailable) -> plugin.getClientThread().invoke(() -> {
-            if (request != liveRequest || service == null) return;
+        int request = generation;
+        service.refreshCatalog(liveMode(), (newCatalog, newUnavailable) -> onClient(() -> {
+            if (request != generation || service == null) return;
             catalog = newCatalog;
             unavailable = newUnavailable;
             refreshPanel();

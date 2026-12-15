@@ -1,8 +1,10 @@
 package gps;
 
-import gps.pathfinder.*;
+import static gps.WorldPointUtil.UNDEFINED;
+import static gps.PluginMessageCodec.*;
+
 import java.util.*;
-import java.util.*;
+import net.runelite.api.coords.WorldPoint;
 import java.util.function.*;
 import lombok.RequiredArgsConstructor;
 import net.runelite.client.eventbus.*;
@@ -26,42 +28,42 @@ import net.runelite.client.events.*;
 
     /** An inbound message on either namespace: a path request or a clear. */
     void receive(PluginMessage event) {
-        if (!PluginMessageCodec.isOurs(event.getNamespace())) return;
-        String action = event.getName();
-        if (PluginMessageCodec.ACTION_PATH.equals(action)) {
-            Map<String, Object> data = event.getData();
-            Map<String, Object> overrides = PluginMessageCodec.configOverrideOf(data);
+        if (!isOurs(event.getNamespace())) return;
+        var action = event.getName();
+        if (ACTION_PATH.equals(action)) {
+            var data = event.getData();
+            var overrides = configOverrideOf(data);
             if (!overrides.isEmpty()) plugin.applyConfigOverrides(overrides);
-            PluginMessageCodec.PathRequest request = PluginMessageCodec.parsePath(data);
+            var request = parsePath(data);
             if (request == null) return;
-            int start = request.start;
-            if (start == WorldPointUtil.UNDEFINED) {
-                start = plugin.getPlayerLocation();
-                if (start == WorldPointUtil.UNDEFINED) return;
-            }
-            // Attribute the destination for the GPS header (a "source" the sender chose, else
-            // all we can say is that a plugin asked for it).
-            plugin.setTargetSource(request.source);
+            int start = request.start == UNDEFINED ? plugin.getPlayerLocation() : request.start;
+            if (start == UNDEFINED) return;
             boolean useOld = request.targets.isEmpty() && plugin.hasPathTargets();
             Set<Integer> ends;
-            if (useOld) ends = new HashSet<>(plugin.getPathTargets());
+            if (useOld) ends = plugin.getPathTargets();
             else {
                 // A NEW destination from another plugin bypasses the manual target path, so the
                 // journey timer is armed here too; otherwise the arrival time would carry over from
                 // whatever destination was last set. Reusing the previous target keeps the running
                 // journey.
+                // Quest Helper omits its name. Match its legacy two-point request only
+                // when that integration is enabled. A start-only refresh keeps its source.
+                boolean helper = data.size() == 2 && NAMESPACE_LEGACY.equals(event.getNamespace())
+                    && data.get(KEY_START) instanceof WorldPoint && data.get(KEY_TARGET) instanceof WorldPoint
+                    && plugin.questPathing();
+                plugin.setTargetSource(helper ? CompanionPlugins.QUEST_HELPER : request.source, request.targets);
                 plugin.armJourney();
                 // A new destination replaces a bank trip like any other change.
                 plugin.forgetBankTrip();
                 // An NPC's or object's own tile expands like a map pin; a transport origin among
                 // the expansion is the interactable side (see Destinations.externalTargets).
-                PathfinderConfig pathfinderConfig = plugin.getPathfinderConfig();
-                ends = Destinations.externalTargets(request.targets, pathfinderConfig != null ? pathfinderConfig.getMap() : null,
-                    pathfinderConfig != null ? pathfinderConfig::isTransportOrigin : null);
+                var config = plugin.getPathfinderConfig();
+                ends = Destinations.externalTargets(request.targets, config != null ? config.getMap() : null,
+                    config != null ? config::isTransportOrigin : null);
             }
             plugin.setDestination(start, ends, useOld);
         }
-        else if (PluginMessageCodec.ACTION_CLEAR.equals(action)) {
+        else if (ACTION_CLEAR.equals(action)) {
             plugin.clearConfigOverrides();
             plugin.clearPinnedTarget();
         }
@@ -75,11 +77,10 @@ import net.runelite.client.events.*;
     void postTransports() {
         if (!plugin.hasPathTargets() || !ConfigOverrides.override("postTransports", plugin.getGpsConfig().postTransports()))
             return;
-        List<PathStep> currentPath = plugin.getDisplayPath();
-        if (currentPath.isEmpty()) return;
-        Map<String, Object> data = PluginMessageCodec.encodeTransports(currentPath, plugin::transportsForEdge);
-        EventBus bus = eventBus.get();
-        bus.post(new PluginMessage(PluginMessageCodec.NAMESPACE, PluginMessageCodec.ACTION_TRANSPORTS, data));
-        bus.post(new PluginMessage(PluginMessageCodec.NAMESPACE_LEGACY, PluginMessageCodec.ACTION_TRANSPORTS, data));
+        var path = plugin.getDisplayPath();
+        if (path.isEmpty()) return;
+        var data = encodeTransports(path, plugin::transportsForEdge);
+        var bus = eventBus.get();
+        for (String name : List.of(NAMESPACE, NAMESPACE_LEGACY)) bus.post(new PluginMessage(name, ACTION_TRANSPORTS, data));
     }
 }

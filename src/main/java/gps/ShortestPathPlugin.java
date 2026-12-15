@@ -57,7 +57,7 @@ public class ShortestPathPlugin extends Plugin {
     @Inject private PathTileOverlay pathOverlay;
     @Inject private PathMinimapOverlay pathMinimapOverlay;
     @Inject private PathMapOverlay pathMapOverlay;
-    @Inject private RouteDirectionsOverlay routeDirectionsOverlay;
+    @Inject private RouteDirectionsOverlay hud;
     // The next item step's highlight on the inventory, equipment and bank widgets.
     private RouteItemOverlay routeItemOverlay;
     private RouteWidgetOverlay routeWidgetOverlay;
@@ -86,12 +86,12 @@ public class ShortestPathPlugin extends Plugin {
     // The sidebar button, mounted in-game only (see SidebarButton); startup.
     private SidebarButton sidebar;
     // The panel's boat banner (see BoatBannerService); constructed at startup, before the panel.
-    private BoatBannerService boatBannerService;
+    private BoatBannerService banners;
     // Smart house furniture detection (see PohDetectionService); constructed at startup, before the panel.
-    private FossilTravel fossilTravel;
-    private final HostedHouseVisit hostVisit = new HostedHouseVisit();
-    HostedHouseVisit hostedHouseVisit() { return hostVisit; }
-    private PohDetectionService pohDetection;
+    private FossilTravel fossils;
+    private final HostedHouseVisit visit = new HostedHouseVisit();
+    HostedHouseVisit hostedHouseVisit() { return visit; }
+    private PohDetectionService detector;
     private PohFurnitureSettings houseFurniture;
     private volatile PohNexus nexus;
     private volatile List<String> nexusMenuExtras = List.of();
@@ -112,7 +112,7 @@ public class ShortestPathPlugin extends Plugin {
     private final RouteController routes = new RouteController(this, session, exclusions, choices, messages);
     // The bank knowledge and its cross-session snapshot (see BankSnapshotService); constructed at
     // startup with the pathfinder config.
-    private BankSnapshotService bankSnapshots;
+    private BankSnapshotService snapshots;
     private final CheckedCharges charges = new CheckedCharges();
     private Map<Integer, Integer> routedCharges = Map.of();
     // The right-click menu entries (see MapMenu); startup, after the map projection and minimap clip.
@@ -130,7 +130,9 @@ public class ShortestPathPlugin extends Plugin {
     private MinimapClip minimapClip;
     private GameState lastGameState = null;
     private GameState lastLastGameState = null;
-    @Getter private PathfinderConfig pathfinderConfig;
+    private PathfinderConfig routing;
+
+    public PathfinderConfig getPathfinderConfig() { return routing; }
     // The journey wall-clock reported on arrival (see JourneyTracker): armed by a new destination
     // or a newly chosen path, started by the player's first action after that.
     private final JourneyTracker journey = new JourneyTracker();
@@ -140,13 +142,13 @@ public class ShortestPathPlugin extends Plugin {
     // The hotkeys and the arrival-panel click (see PluginHotkeys); registered at startup. The
     // bindings are read on each press (config is injected after field initialisation).
     private final PluginHotkeys hotkeys = new PluginHotkeys(
-        point -> routeDirectionsOverlay != null && routeDirectionsOverlay.dismissArrivalAt(point),
+        point -> hud != null && hud.dismissArrivalAt(point),
         PluginHotkeys.hotkey(() -> config.clearPathHotkey(), destination::clear),
         PluginHotkeys.hotkey(() -> config.focusSearchHotkey(), this::focusSearch),
         PluginHotkeys.hotkey(() -> config.nearestBankHotkey(), () -> goToNearestBank(false)),
         PluginHotkeys.hotkey(() -> config.nearestBankAndBackHotkey(), () -> goToNearestBank(true)));
-    private SpiritTreeSync spiritTrees;
-    private BalloonLogStorage balloonStorage;
+    private SpiritTreeSync trees;
+    private BalloonLogStorage logs;
     private Set<Integer> balloonStations;
     private int[] routedBalloonCounts;
 
@@ -159,16 +161,16 @@ public class ShortestPathPlugin extends Plugin {
             configItems.put(item.key(), item.getItem());
         ConfigOverrides.declareKeys(configItems.keySet());
         cacheConfigValues();
-        boatBannerService = new BoatBannerService(client, configManager, CONFIG_GROUP, this::refreshTravelOptions);
+        banners = new BoatBannerService(client, configManager, CONFIG_GROUP, this::refreshTravelOptions);
         // (Named API constant: POH_BUILDING_MODE is 1 while building.)
         houseFurniture = new PohFurnitureSettings(config, configManager);
-        pohDetection = new PohDetectionService(() -> new PlayerOwnedHouse.HouseScene(client.getTopLevelWorldView(), () -> hostVisit.kind() != Kind.OWN || PohNexus.differentOpenMenu(client)),
+        detector = new PohDetectionService(() -> new PlayerOwnedHouse.HouseScene(client.getTopLevelWorldView(), () -> visit.kind() != Kind.OWN || PohNexus.differentOpenMenu(client)),
             () -> client.getVarbitValue(VarbitID.POH_BUILDING_MODE) == 1,
-            () -> hostVisit.kind() == Kind.OWN && config.usePoh() && config.pohSmartDetect(), houseFurniture,
+            () -> visit.kind() == Kind.OWN && config.usePoh() && config.pohSmartDetect(), houseFurniture,
             configManager, CONFIG_GROUP, () -> {
             applyPohPortalScan(true);
             refreshTravelOptions();
-        }, () -> pathfinderConfig == null ? Map.of() : pathfinderConfig.getPohPortalNames());
+        }, () -> routing == null ? Map.of() : routing.getPohPortalNames());
 
         worldMap = new WorldMapProjection(client);
         minimapClip = new MinimapClip(client, spriteManager);
@@ -177,26 +179,26 @@ public class ShortestPathPlugin extends Plugin {
 
         charges.reset();
         routedCharges = Map.of();
-        pathfinderConfig = new PathfinderConfig(client, config, houseFurniture);
-        balloonStations = warningStops(pathfinderConfig.getAllTransports(), TransportType.HOT_AIR_BALLOON, null);
-        balloonStorage = new BalloonLogStorage(configManager, gson, balloonStations);
-        fossilTravel = new FossilTravel(client, configManager);
-        bankSnapshots = new BankSnapshotService(configManager, CONFIG_GROUP, config::rememberBank, pathfinderConfig);
-        spiritTrees = new SpiritTreeSync(configManager, CONFIG_GROUP, pathfinderConfig, () -> {
+        routing = new PathfinderConfig(client, config, houseFurniture);
+        balloonStations = warningStops(routing.getAllTransports(), TransportType.HOT_AIR_BALLOON, null);
+        logs = new BalloonLogStorage(configManager, gson, balloonStations);
+        fossils = new FossilTravel(client, configManager);
+        snapshots = new BankSnapshotService(configManager, CONFIG_GROUP, config::rememberBank, routing);
+        trees = new SpiritTreeSync(configManager, CONFIG_GROUP, routing, () -> {
             // The panel's Spirit trees section shows the detected planted trees / sync state.
             refreshTravelOptions();
             if (hasPathTargets())
                 // Spirit-tree availability just became known: refresh the live config and
                 // regenerate so the displayed route can use (or drop) spirit trees accordingly.
-                setDestination(destination.start(), new HashSet<>(destination.targets()));
+                setDestination(destination.start(), destination.targets());
             recomputeAlternatives();
         });
-        if (isLoggedIn()) clientThread.invokeLater(pathfinderConfig::refresh);
+        if (isLoggedIn()) clientThread.invokeLater(routing::refresh);
 
         overlayManager.add(pathOverlay);
         overlayManager.add(pathMinimapOverlay);
         overlayManager.add(pathMapOverlay);
-        overlayManager.add(routeDirectionsOverlay);
+        overlayManager.add(hud);
         routeItemOverlay = new RouteItemOverlay(this);
         overlayManager.add(routeItemOverlay);
         routeWidgetOverlay = new RouteWidgetOverlay(client, this);
@@ -213,7 +215,7 @@ public class ShortestPathPlugin extends Plugin {
         // whether the bank contents are already known this session.
         if (isLoggedIn()) {
             clientThread.invokeLater(() -> {
-                bankSnapshots.bankOpened(client.getItemContainer(InventoryID.BANK), BankSnapshotService.isOpen(client));
+                snapshots.bankOpened(client.getItemContainer(InventoryID.BANK), BankSnapshotService.isOpen(client));
                 // Anything not visible live right now (bank, spirit trees, house furniture) falls
                 // back to the previous session's saved detections.
                 restoreDetectionsFromConfig();
@@ -229,11 +231,11 @@ public class ShortestPathPlugin extends Plugin {
 
     @Override protected void shutDown() {
         forgetHouseEntry();
-        if (bankSnapshots != null) bankSnapshots.persist();
+        if (snapshots != null) snapshots.persist();
         overlayManager.remove(pathOverlay);
         overlayManager.remove(pathMinimapOverlay);
         overlayManager.remove(pathMapOverlay);
-        overlayManager.remove(routeDirectionsOverlay);
+        overlayManager.remove(hud);
         overlayManager.remove(routeItemOverlay);
         overlayManager.remove(routeWidgetOverlay);
 
@@ -255,7 +257,7 @@ public class ShortestPathPlugin extends Plugin {
     public void setDestination(int start, Set<Integer> ends) { setDestination(start, ends, true); }
 
     /** Whether a destination is currently set (what {@code pathfinder != null} used to mean). */
-    public boolean hasPathTargets() { return !destination.targets().isEmpty(); }
+    public boolean hasPathTargets() { return destination.hasTargets(); }
 
     /** The current destination tiles (empty when no destination is set). */
     public Set<Integer> getPathTargets() { return destination.targets(); }
@@ -279,7 +281,7 @@ public class ShortestPathPlugin extends Plugin {
 
     // The arrival zone around the displayed path's end (see ArrivalZone); the map arrives with the
     // pathfinder config at startup.
-    private final ArrivalZone arrivalZone = new ArrivalZone(() -> pathfinderConfig == null ? null : pathfinderConfig.getMap());
+    private final ArrivalZone arrivalZone = new ArrivalZone(() -> routing == null ? null : routing.getMap());
 
     /**
      * The arrival zone: every tile within the finish distance of the destination in walking steps
@@ -303,8 +305,8 @@ public class ShortestPathPlugin extends Plugin {
      * tracker — 0 when that route isn't the one being tracked.
      */
     public int displayedRouteProgress() {
-        RouteOption displayed = getDisplayedRoute();
-        return displayed == null || routeDirectionsOverlay == null ? 0 : routeDirectionsOverlay.reachedIndexFor(displayed);
+        var displayed = getDisplayedRoute();
+        return displayed == null || hud == null ? 0 : hud.reachedIndexFor(displayed);
     }
 
     /**
@@ -313,7 +315,7 @@ public class ShortestPathPlugin extends Plugin {
      * route; any other path is never blocked.
      */
     public int blockedFromIndex(List<PathStep> path) {
-        RouteOption route = getDisplayedRoute();
+        var route = getDisplayedRoute();
         if (route == null || route.getPath() != path) return Integer.MAX_VALUE;
         return RouteVerdicts.blockedFromIndex(path, getRouteDirections(route), displayedRouteProgress(),
             door -> ClosedDoors.state(client, door) == ClosedDoors.State.OPEN);
@@ -324,7 +326,7 @@ public class ShortestPathPlugin extends Plugin {
 
     public Color getPathColor() {
         // The displayed route is a static snapshot: colour it from its own endpoint.
-        RouteOption displayed = getDisplayedRoute();
+        var displayed = getDisplayedRoute();
         if (displayed != null) return isRouteEndTooFar(displayed) ? display.colourPathUnreachable : display.colourPath;
         return session.inFlight() ? display.colourPathCalculating : display.colourPath;
     }
@@ -344,7 +346,7 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     public boolean isPathUnreachable() {
-        RouteOption displayed = getDisplayedRoute();
+        var displayed = getDisplayedRoute();
         return displayed != null && isRouteEndTooFar(displayed);
     }
 
@@ -357,7 +359,7 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     @Subscribe public void onConfigChanged(ConfigChanged event) {
-        String key = event.getKey();
+        var key = event.getKey();
         // Quest Helper's own "Use Shortest Path plugin" toggle governs whether quest steps
         // reach GPS at all — flipping it shows/clears the panel's integration banner live.
         // Turning it ON re-arms a dismissed banner: the dismissal covered THIS off-period,
@@ -369,9 +371,9 @@ public class ShortestPathPlugin extends Plugin {
             return;
         }
         if (!CONFIG_GROUP.equals(event.getGroup()) || "balloonLogSnapshot".equals(key)) return;
-        if (event.getProfile() != null && PohFurnitureSettings.contains(key) && pohDetection != null) {
+        if (event.getProfile() != null && PohFurnitureSettings.contains(key) && detector != null) {
             // One refresh on the next tick also serves a rescan that writes several settings.
-            clientThread.invoke(pohDetection::settingsChanged);
+            clientThread.invoke(detector::settingsChanged);
             return;
         }
 
@@ -385,7 +387,7 @@ public class ShortestPathPlugin extends Plugin {
 
         boolean routingChanged = ConfigOverrides.affectsRouting(key);
         if (routingChanged && hasPathTargets()) {
-            setDestination(destination.start(), new HashSet<>(destination.targets()));
+            setDestination(destination.start(), destination.targets());
             recomputeAlternatives();
         }
 
@@ -393,8 +395,8 @@ public class ShortestPathPlugin extends Plugin {
             if (config.rememberBank())
                 // Turned on with the bank already seen this session: save it right away, so the
                 // benefit does not depend on opening the bank again before logging out.
-                bankSnapshots.rememberNow(isLoggedIn());
-            else if (bankSnapshots.forgetStored())
+                snapshots.rememberNow(isLoggedIn());
+            else if (snapshots.forgetStored())
                 // Turned off: the stored snapshot is gone, and so is this session's knowledge
                 // when it came from the snapshot rather than the bank being opened.
                 recomputeAlternatives();
@@ -423,13 +425,13 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     @Subscribe public void onGameStateChanged(GameStateChanged event) {
-        GameState state = event.getGameState();
+        var state = event.getGameState();
         sidebar.onGameState(state);
         if (state != GameState.LOADING && state != GameState.LOGGED_IN) {
             charges.reset();
-            if (pathfinderConfig != null) {
+            if (routing != null) {
                 routes.availabilityChanged();
-                pathfinderConfig.setConfirmedRespawn(null);
+                routing.setConfirmedRespawn(null);
             }
             forgetHouseEntry();
         }
@@ -437,15 +439,15 @@ public class ShortestPathPlugin extends Plugin {
         // Scene rebuild: the spawn-evidence set belongs to the old scene (LOADING fires before the
         // new scene's object spawns), and the once-per-scene chunk-dump log re-arms.
         if (state == GameState.LOADING) {
-            pohDetection.onSceneLoading();
-            if (hostVisit.kind() != Kind.OUTSIDE) hostVisit.leave();
+            detector.onSceneLoading();
+            if (visit.kind() != Kind.OUTSIDE) visit.leave();
         }
 
         // Logout: save any unsaved bank snapshot (with the profile key captured while logged in) and
         // forget everything this session detected about the character — bank, planted spirit trees,
         // house scan — so a different character logging in next doesn't inherit it. The right
         // character's snapshots are restored at the next login.
-        if (state == GameState.LOGIN_SCREEN && pathfinderConfig != null) {
+        if (state == GameState.LOGIN_SCREEN && routing != null) {
             forgetCharacterTravel();
             applyPohPortalScan(false);
         }
@@ -454,13 +456,13 @@ public class ShortestPathPlugin extends Plugin {
             && state == GameState.LOGGED_IN;
         lastLastGameState = lastGameState;
         lastGameState = state;
-        if (pathfinderConfig == null || !justLoggedIn) return;
+        if (routing == null || !justLoggedIn) return;
 
         // Restored before the catalog refresh below, so in-bank availability, planted spirit trees
         // and the house scan state are right first time.
         nextTick(() -> {
             restoreDetectionsFromConfig();
-            pathfinderConfig.refresh();
+            routing.refresh();
             recomputeAlternatives();
         });
     }
@@ -473,10 +475,10 @@ public class ShortestPathPlugin extends Plugin {
      */
     @Subscribe public void onWorldChanged(WorldChanged event) {
         forgetHouseEntry();
-        if (pathfinderConfig == null) return;
+        if (routing == null) return;
         routes.availabilityChanged();
-        boatBannerService.markDirty();
-        nextTick(pathfinderConfig::refresh);
+        banners.markDirty();
+        nextTick(routing::refresh);
     }
 
     private void loadProfileChoices() {
@@ -495,10 +497,10 @@ public class ShortestPathPlugin extends Plugin {
 
     @Subscribe public void onRuneScapeProfileChanged(RuneScapeProfileChanged event) {
         forgetHouseEntry();
-        if (pohDetection == null) return;
+        if (detector == null) return;
         clientThread.invokeLater(() -> {
             charges.reset();
-            balloonStorage.restore();
+            logs.restore();
             updateBalloonBalances();
             forgetCharacterTravel();
             boolean loggedIn = isLoggedIn();
@@ -519,35 +521,35 @@ public class ShortestPathPlugin extends Plugin {
     /** The balloon log-storage counts, tracked from chat (see BalloonLogStorage.track). */
     @Subscribe public void onChatMessage(ChatMessage event) {
         if (event.getType() == ChatMessageType.GAMEMESSAGE || event.getType() == ChatMessageType.SPAM)
-            fossilTravel.pendantMessage(event.getMessage());
+            fossils.pendantMessage(event.getMessage());
         charges.message(client, event);
-        balloonStorage.track(event.getType(), event.getMessage());
+        logs.track(event.getType(), event.getMessage());
         CanoeAxeStorage.track(event.getType(), event.getMessage(), configManager, CONFIG_GROUP);
     }
 
     @Subscribe public void onMenuOptionClicked(MenuOptionClicked event) {
-        String target = event.getMenuTarget();
+        var target = event.getMenuTarget();
         if (event.getParam1() >>> 16 == InterfaceID.CHATMENU && event.getWidget() != null)
             target = event.getWidget().getText();
-        Map<Integer, Integer> portals = pathfinderConfig == null ? Map.of() : pathfinderConfig.getHousePortals();
+        Map<Integer, Integer> portals = routing == null ? Map.of() : routing.getHousePortals();
         int interaction = portals.containsKey(event.getId()) ? estatePortalTile(event) : getLastKnownPlayerLocation();
-        hostVisit.clicked(event.getParam1(), event.getId(), event.getItemId(), event.getMenuOption(), target,
+        visit.clicked(event.getParam1(), event.getId(), event.getItemId(), event.getMenuOption(), target,
             client.getTickCount(), client.getVarbitValue(VarbitID.POH_TELE_TOGGLE) == 0, portals, interaction);
         if (NetworkMenuRows.ownHouseSelected(client, event.getParam1(), event.getWidget()))
-            hostVisit.expect(Kind.OWN, client.getTickCount());
-        fossilTravel.menu(event);
+            visit.expect(Kind.OWN, client.getTickCount());
+        fossils.menu(event);
         charges.operation(event.getItemId(), event.getMenuOption(), client.getTickCount());
     }
 
     /** Resolve a clicked exterior estate portal even while the player is running up to it. */
     private int estatePortalTile(MenuOptionClicked event) {
-        WorldView view = client.getTopLevelWorldView();
+        var view = client.getTopLevelWorldView();
         int action = event.getMenuAction().getId();
         // Every estate portal's Enter, Home, Build mode and Friend's house are its first four object operations.
         if (action < MenuAction.GAME_OBJECT_FIRST_OPTION.getId() || action > MenuAction.GAME_OBJECT_FOURTH_OPTION.getId()
             || event.getMenuEntry().getWorldViewId() != WorldView.TOPLEVEL || view == null || view.isInstance())
             return UNDEFINED;
-        Tile tile = SceneObjects.tile(SceneObjects.floor(view, view.getPlane()), event.getParam0(), event.getParam1());
+        var tile = SceneObjects.tile(SceneObjects.floor(view, view.getPlane()), event.getParam0(), event.getParam1());
         return SceneObjects.hasGameObject(tile, event.getId()) ? packWorldPoint(tile.getWorldLocation()) : UNDEFINED;
     }
 
@@ -565,49 +567,50 @@ public class ShortestPathPlugin extends Plugin {
         inCutscene = true;
         session.pausedProgress(displayedRouteProgress());
         routes.cancelPage();
-        if (routeDirectionsOverlay != null) routeDirectionsOverlay.pauseGuidance();
+        if (hud != null) hud.pauseGuidance();
     }
 
     @Subscribe public void onGameTick(GameTick tick) {
         boolean watching = client.getVarbitValue(VarbitID.CUTSCENE_STATUS) == 1;
         if (watching) pauseGuidance();
         trackHouseVisit();
-        lastKnownPlayerLocation = getPlayerLocation();
-        balloonStorage.restore();
-        balloonStorage.visit(lastKnownPlayerLocation);
+        position = getPlayerLocation();
+        if (!watching && isLoggedIn()) destination.guide(position);
+        logs.restore();
+        logs.visit(position);
         boolean balloonChanged = updateBalloonBalances();
-        String spawn = RespawnPoint.dialogue(client);
-        if (spawn != null && !spawn.equals(pathfinderConfig.getConfirmedRespawn())) {
-            pathfinderConfig.setConfirmedRespawn(spawn);
+        var spawn = RespawnPoint.dialogue(client);
+        if (spawn != null && !spawn.equals(routing.getConfirmedRespawn())) {
+            routing.setConfirmedRespawn(spawn);
             refreshTravelNetwork();
         }
-        int fossilUnlocks = fossilTravel.observe();
-        if (balloonChanged || routedCharges != charges.counts() || fossilUnlocks != pathfinderConfig.getFossilUnlocks()) {
-            pathfinderConfig.setFossilUnlocks(fossilUnlocks);
+        int fossilUnlocks = fossils.observe();
+        if (balloonChanged || routedCharges != charges.counts() || fossilUnlocks != routing.getFossilUnlocks()) {
+            routing.setFossilUnlocks(fossilUnlocks);
             routedCharges = charges.counts();
-            pathfinderConfig.setCheckedCharges(routedCharges);
+            routing.setCheckedCharges(routedCharges);
             routes.availabilityChanged();
         }
         // The tick as named steps (plan step L10), in the order they always ran.
         if (!inCutscene) routes.refreshCatalogIfDue();
-        boatBannerService.onTick();
+        banners.onTick();
         seaObstacles.onTick();
         runPendingTasks();
         if (!inCutscene) routes.maybeAutoCompute();
         if (panelVarbits.onTick(client) || balloonChanged) refreshTravelOptions();
-        Player localPlayer = client.getLocalPlayer();
+        var localPlayer = client.getLocalPlayer();
         if (localPlayer == null) return;
-        pohDetection.onTick();
+        detector.onTick();
         if (inCutscene) {
-            if (watching || !isLoggedIn() || lastKnownPlayerLocation == UNDEFINED) return;
+            if (watching || !isLoggedIn() || position == UNDEFINED) return;
             inCutscene = false;
-            offRoute.reset(lastKnownPlayerLocation);
-            if (hasPathTargets()) destination.recalculateFrom(lastKnownPlayerLocation);
+            offRoute.reset(position);
+            if (hasPathTargets()) destination.recalculateFrom(position);
             else routes.refreshPanel();
             return;
         }
-        if (hasPathTargets() && !trackJourneyAndArrival(localPlayer, lastKnownPlayerLocation))
-            trackOffRoute(lastKnownPlayerLocation);
+        if (hasPathTargets() && !trackJourneyAndArrival(localPlayer, position))
+            trackOffRoute(position);
     }
 
     private void nextTick(Runnable action) { pendingTasks.add(new PendingTask(client.getTickCount() + 1, action)); }
@@ -628,10 +631,10 @@ public class ShortestPathPlugin extends Plugin {
         // The journey clock starts on the first move or animation after arming (JourneyTracker).
         journey.tick(currentLocation, localPlayer.getAnimation() != -1, System.currentTimeMillis());
         if (destination.isRoundTrip()) return destination.startReturnIfAtStop(currentLocation, getDisplayedRoute());
-        if (!hasArrived(currentLocation)) return false;
+        if (destination.waypoint() != null || !hasArrived(currentLocation)) return false;
         if (!destination.packingList().isEmpty()) return true; // Resume when the player finishes at the bank.
         long elapsed = journey.elapsedMillis(System.currentTimeMillis());
-        if (routeDirectionsOverlay != null) routeDirectionsOverlay.markArrived(getDestinationLine(), elapsed);
+        if (hud != null) hud.markArrived(getDestinationLine(), elapsed);
         if (altPanel != null) altPanel.markArrived(elapsed);
         // Clears the target; a completed bank trip resumes the destination it replaced.
         destination.arrived();
@@ -671,33 +674,33 @@ public class ShortestPathPlugin extends Plugin {
             charges.itemsChanged(client);
             itemsVersion++;
             // Only the routing-relevant slice of the items dirties the catalog (see RouteController.itemsChanged).
-            routes.itemsChanged(pathfinderConfig, client.getItemContainer(InventoryID.INV), client.getItemContainer(InventoryID.WORN));
+            routes.itemsChanged(routing, client.getItemContainer(InventoryID.INV), client.getItemContainer(InventoryID.WORN));
             return;
         }
         if (event.getContainerId() == InventoryID.BANK) syncBank(event.getItemContainer());
     }
 
     @Subscribe public void onScriptPostFired(ScriptPostFired event) {
-        if (event.getScriptId() == ScriptID.BANKMAIN_FINISHBUILDING && bankSnapshots != null && bankSnapshots.needsOpenRead())
+        if (event.getScriptId() == ScriptID.BANKMAIN_FINISHBUILDING && snapshots != null && snapshots.needsOpenRead())
             syncBank(client.getItemContainer(InventoryID.BANK));
     }
 
     private void syncBank(ItemContainer container) {
-        if (bankSnapshots == null || !bankSnapshots.bankOpened(container, BankSnapshotService.isOpen(client))) return;
+        if (snapshots == null || !snapshots.bankOpened(container, BankSnapshotService.isOpen(client))) return;
         refreshTravelOptions();
         routes.availabilityChanged();
     }
 
     @Subscribe public void onScriptPreFired(ScriptPreFired event) {
-        if (spiritTrees != null) spiritTrees.scriptPreFired(event);
+        if (trees != null) trees.scriptPreFired(event);
     }
 
     @Subscribe public void onWidgetLoaded(WidgetLoaded event) {
         int group = event.getGroupId();
-        if (group == InterfaceID.FOSSIL_MUSHTREES) fossilTravel.mushtreeMenu();
+        if (group == InterfaceID.FOSSIL_MUSHTREES) fossils.mushtreeMenu();
         if (group == InterfaceID.BANKMAIN || group == InterfaceID.BANK_DEPOSITBOX || group == InterfaceID.SHARED_BANK
             || group == InterfaceID.TRADEMAIN || group == InterfaceID.TRADECONFIRM) charges.reset();
-        pohDetection.widgetLoaded(group);
+        detector.widgetLoaded(group);
     }
 
     @Subscribe public void onWidgetClosed(WidgetClosed event) {
@@ -709,9 +712,9 @@ public class ShortestPathPlugin extends Plugin {
         // reflected in the method availability (and the catalog counts) — recomputing on every
         // in-bank container change would run a generation per deposit.
         if (event.getGroupId() == InterfaceID.BANKMAIN) {
-            if (!destination.packingList().isEmpty() && !bankSnapshots.needsOpenRead()) destination.arrived();
-            else if (bankSnapshots.isKnown()) recomputeAlternatives();
-            bankSnapshots.bankClosed();
+            if (!destination.packingList().isEmpty() && !snapshots.needsOpenRead()) destination.arrived();
+            else if (snapshots.isKnown()) recomputeAlternatives();
+            snapshots.bankClosed();
         }
     }
 
@@ -725,64 +728,64 @@ public class ShortestPathPlugin extends Plugin {
         // A boost or drain across a level a transport asks for changes what is usable: re-read the
         // levels and reroute (a route planned at Agility 80 looped around the slayer dungeon's 81
         // Agility strange floors after a boost, 2026-10-20).
-        if (pathfinderConfig != null && pathfinderConfig.levelGateCrossed(event.getSkill(), event.getBoostedLevel(), event.getLevel()))
+        if (routing != null && routing.levelGateCrossed(event.getSkill(), event.getBoostedLevel(), event.getLevel()))
             refreshTravelNetwork();
     }
 
     @Subscribe public void onVarbitChanged(VarbitChanged event) {
         if (event.getVarpId() == VarPlayerID.OPTION_RUN && hasPathTargets()) recomputeAlternatives();
-        if (pohDetection != null) pohDetection.varpChanged(event.getVarpId());
-        if (boatBannerService != null && boatBannerService.tracks(event.getVarbitId())) boatBannerService.markDirty();
-        if (pathfinderConfig != null && RespawnPoint.isFlag(event.getVarbitId())) {
-            pathfinderConfig.setConfirmedRespawn(null);
+        if (detector != null) detector.varpChanged(event.getVarpId());
+        if (banners != null && banners.tracks(event.getVarbitId())) banners.markDirty();
+        if (routing != null && RespawnPoint.isFlag(event.getVarbitId())) {
+            routing.setConfirmedRespawn(null);
             routes.availabilityChanged();
         }
         int id = event.getVarbitId();
         if (id == VarbitID.CUTSCENE_STATUS && event.getValue() == 1) pauseGuidance();
-        if (pathfinderConfig != null && (id == VarbitID.SPELLBOOK || id == 5376 || event.getVarpId() == 302
+        if (routing != null && (id == VarbitID.SPELLBOOK || id == 5376 || event.getVarpId() == 302
             || RoundTripItems.tracksVarbit(id))) {
             itemsVersion++;
-            if (id == VarbitID.SPELLBOOK) pathfinderConfig.refresh();
+            if (id == VarbitID.SPELLBOOK) routing.refresh();
             routes.availabilityChanged();
         }
     }
 
     /** Owned boats as {name, port label} rows for the panel's sailing section; null = never
      * collected for this character. */
-    public List<String[]> getBoatBanner() { return boatBannerService == null ? null : boatBannerService.banner(); }
+    public List<String[]> getBoatBanner() { return banners == null ? null : banners.banner(); }
 
     /** Whether the banner reflects this session's live varbits rather than a restored snapshot. */
-    public boolean isBoatBannerLive() { return boatBannerService != null && boatBannerService.isLive(); }
+    public boolean isBoatBannerLive() { return banners != null && banners.isLive(); }
 
     private void restoreFossilTravel() {
-        fossilTravel.restore();
-        pathfinderConfig.setFossilUnlocks(fossilTravel.observe());
+        fossils.restore();
+        routing.setFossilUnlocks(fossils.observe());
     }
 
     private boolean isLoggedIn() { return client.getGameState() == GameState.LOGGED_IN; }
 
     private void forgetCharacterTravel() {
         routes.availabilityChanged();
-        pathfinderConfig.setConfirmedRespawn(null);
-        bankSnapshots.forget();
+        routing.setConfirmedRespawn(null);
+        snapshots.forget();
         destination.forgetCharacterTrip();
-        spiritTrees.reset();
-        fossilTravel.reset();
-        pathfinderConfig.setFossilUnlocks(0);
-        pohDetection.reset();
-        boatBannerService.reset();
+        trees.reset();
+        fossils.reset();
+        routing.setFossilUnlocks(0);
+        detector.reset();
+        banners.reset();
     }
 
     private void restoreCharacterTravel() {
-        bankSnapshots.restore();
+        snapshots.restore();
         restoreFossilTravel();
-        spiritTrees.restore();
-        pohDetection.restore();
-        boatBannerService.restore();
+        trees.restore();
+        detector.restore();
+        banners.restore();
     }
 
     private void restoreDetectionsFromConfig() {
-        balloonStorage.restore();
+        logs.restore();
         updateBalloonBalances();
         restoreCharacterTravel();
         applyPohPortalScan(false);
@@ -800,7 +803,7 @@ public class ShortestPathPlugin extends Plugin {
      * step of a path. Use PathfinderConfig.getTransportAvailability(boolean) and the
      * path's PathStep state instead.
      */
-    public PrimitiveIntHashMap<Transport[]> getTransports() { return pathfinderConfig.getTransports(); }
+    public PrimitiveIntHashMap<Transport[]> getTransports() { return routing.getTransports(); }
 
     /**
      * Whether the DISPLAYED route uses a teleport method to reach the tile after {@code fromIndex}
@@ -810,7 +813,7 @@ public class ShortestPathPlugin extends Plugin {
      * charged-item leg on an alternative route never pulsed.
      */
     public boolean displayedRouteTeleportsAt(int fromIndex) {
-        TeleportMethod method = displayedRouteMethodAt(fromIndex);
+        var method = displayedRouteMethodAt(fromIndex);
         return method != null && method.getType() != null && method.getType().isTeleport();
     }
 
@@ -821,14 +824,14 @@ public class ShortestPathPlugin extends Plugin {
      * excludes it (charged/consumable items under a perm-only setting).
      */
     public TeleportMethod displayedRouteMethodAt(int fromIndex) {
-        RouteOption route = getDisplayedRoute();
+        var route = getDisplayedRoute();
         return route == null ? null : route.methodArrivingAt(fromIndex + 1);
     }
 
     /** The item(s) the displayed route uses next (see RouteItemCue), recomputed once per tick for the widget overlay. */
     RouteItemCue nextStepItems() {
         int tick = client.getTickCount();
-        RouteOption route = getDisplayedRoute();
+        var route = getDisplayedRoute();
         int progress = displayedRouteProgress();
         if (tick != itemCueTick || route != itemCueRoute || progress != itemCueProgress) {
             itemCueTick = tick;
@@ -850,19 +853,19 @@ public class ShortestPathPlugin extends Plugin {
         if (tick != pickupTick) {
             pickupTick = tick;
             pickupIds = Set.of();
-            RouteOption packed = destination.packedChoice();
+            var packed = destination.packedChoice();
             RouteOption route = packed != null ? packed : getDisplayedRoute();
             int bank = packed != null ? 0 : RouteItemCue.bankStep(route);
-            Item[] snapshot = pathfinderConfig.getBankSnapshot();
+            var snapshot = routing.getBankSnapshot();
             if (bank >= 0 && snapshot != null && (packed != null || displayedRouteProgress() <= bank)) {
-                List<PathStep> path = route.getPath();
+                var path = route.getPath();
                 if (bank < path.size()) {
-                    pickupIds = new HashSet<>(BankPickupRequirements.compute(client, snapshot, pathfinderConfig,
+                    pickupIds = new HashSet<>(BankPickupRequirements.compute(client, snapshot, routing,
                         (a, b) -> route.receiptCovers(b.getTransport())
-                            ? Set.of() : EdgeTransports.forRouteEdge(pathfinderConfig, route, a, b),
+                            ? Set.of() : EdgeTransports.forRouteEdge(routing, route, a, b),
                         Set.of(path.get(bank).getPackedPosition()), path, bank).itemIds);
                     if (!route.getRoundTripPickups().isEmpty()) {
-                        RoundTripItems live = bankSnapshots.needsOpenRead() ? null : pathfinderConfig.playerSupplies(snapshot);
+                        var live = snapshots.needsOpenRead() ? null : routing.playerSupplies(snapshot);
                         pickupIds.addAll(route.remainingPickups(bank, live));
                     }
                 }
@@ -878,7 +881,7 @@ public class ShortestPathPlugin extends Plugin {
 
     /** The transports a rendered path edge rides (see EdgeTransports), for the overlays and directions. */
     public Set<Transport> transportsForEdge(PathStep currentStep, PathStep nextStep) {
-        return EdgeTransports.forRouteEdge(pathfinderConfig, getDisplayedRoute(), currentStep, nextStep);
+        return EdgeTransports.forRouteEdge(routing, getDisplayedRoute(), currentStep, nextStep);
     }
 
     // The helm-preference toggle, cached for the comparator (read on the service thread).
@@ -902,7 +905,22 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     /** Attributes the destination for the GPS header: the sender's source, "map pin", or null. */
-    void setTargetSource(String source) { destination.setSource(source); }
+    void setTargetSource(String source, Set<Integer> tiles) { destination.setSource(source, tiles); }
+
+    boolean questPathing() { return companions != null && companions.isQuestPathing(); }
+
+    boolean questTarget() { return destination.quest(); }
+
+    boolean questRoute(RouteOption route) {
+        return route.isReached() || route.isWalkOnly() && !route.isViaBank() && !route.getPath().isEmpty() && routeReachesTarget(route);
+    }
+
+    String questHint() {
+        if (!questTarget() || !hasPathTargets() || inCutscene) return null;
+        var step = destination.waypoint();
+        if (step != null && distanceBetween(position, step.tile) <= 1) return step.action;
+        return !isFindingRoute() && getDisplayedRoute() == null ? "Follow Quest Helper here" : null;
+    }
 
     private void cacheConfigValues() {
         cachedKeepSailing = ConfigOverrides.override("sailingKeepSailing", config.sailingKeepSailing());
@@ -946,7 +964,7 @@ public class ShortestPathPlugin extends Plugin {
     public void goToNearest(Destinations.NearestOption option) { destination.goToNearest(option); }
 
     static Set<Integer> warningStops(Transport[] rows, TransportType type, String label) {
-        Set<Integer> stops = new HashSet<>();
+        var stops = new HashSet<Integer>();
         for (var row : rows) {
             if (row.getType() == type && (label == null || label.equals(row.getDisplayInfo()))
                 && row.getDestination() != Transport.UNDEFINED_DESTINATION && row.getDestination() != Transport.LOCATION_PERMUTATION)
@@ -956,23 +974,23 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     private boolean updateBalloonBalances() {
-        int[] counts = balloonStorage.counts();
+        int[] counts = logs.counts();
         if (routedBalloonCounts == counts) return false;
         routedBalloonCounts = counts;
-        pathfinderConfig.setBalloonStoredLogs(balloonStorage.items());
+        routing.setBalloonStoredLogs(logs.items());
         return true;
     }
 
     void routeToBalloon() { destination.visitStop(balloonStations, "balloon station", false); }
 
     void routeToSpiritTree() {
-        destination.visitStop(warningStops(pathfinderConfig.getAllTransports(), TransportType.SPIRIT_TREE, "4: Grand Exchange"),
+        destination.visitStop(warningStops(routing.getAllTransports(), TransportType.SPIRIT_TREE, "4: Grand Exchange"),
             "Grand Exchange spirit tree", false);
     }
 
     void routeToHousePortal() {
-        String name = getHouseLocationName();
-        destination.visitStop(warningStops(pathfinderConfig.getAllTransports(), TransportType.TELEPORTATION_PORTAL, "Exit house portal (" + name + ")"),
+        var name = getHouseLocationName();
+        destination.visitStop(warningStops(routing.getAllTransports(), TransportType.TELEPORTATION_PORTAL, "Exit house portal (" + name + ")"),
             name + " house portal", false);
     }
 
@@ -1002,25 +1020,25 @@ public class ShortestPathPlugin extends Plugin {
      * moment the player boarded); the Player overload resolves through the boat WorldEntity,
      * returning UNDEFINED transiently during view swaps.
      */
-    private volatile int lastKnownPlayerLocation = UNDEFINED;
+    private volatile int position = UNDEFINED;
 
     /** Where the player was as of the last game tick — safe from ANY thread (see onGameTick). */
-    public int getLastKnownPlayerLocation() { return lastKnownPlayerLocation; }
+    public int getLastKnownPlayerLocation() { return position; }
 
     public int getPlayerLocation() {
-        Player local = client.getLocalPlayer();
+        var local = client.getLocalPlayer();
         return local == null ? UNDEFINED : routingLocation(local);
     }
 
     private void forgetHouseEntry() {
-        hostVisit.reset();
-        if (pathfinderConfig != null) pathfinderConfig.setHostedVisit(HostedHouse.OFF);
+        visit.reset();
+        if (routing != null) routing.setHostedVisit(HostedHouse.OFF);
     }
 
     private int routingLocation(Player player) {
         if (isLoggedIn() && PlayerOwnedHouse.isHouseScene(player.getWorldView())) {
-            if (hostVisit.kind() == Kind.OWN && !PohNexus.differentOpenMenu(client)) return PlayerOwnedHouse.LANDING;
-            if (hostVisit.kind() == Kind.HOST && hostVisit.useThisHost() && hostVisit.currentEligible()) return HostedHouse.LANDING;
+            if (visit.kind() == Kind.OWN && !PohNexus.differentOpenMenu(client)) return PlayerOwnedHouse.LANDING;
+            if (visit.kind() == Kind.HOST && visit.useThisHost() && visit.currentEligible()) return HostedHouse.LANDING;
         }
         return fromLocalInstance(client, player);
     }
@@ -1048,13 +1066,13 @@ public class ShortestPathPlugin extends Plugin {
      * capture lane expansion. Null until loaded.
      */
     public CollisionMap getCollisionMap() {
-        PathfinderConfig config = pathfinderConfig;
+        PathfinderConfig config = routing;
         return config != null ? config.getMap() : null;
     }
 
     /** Why every route of the current page stops short, for the panel's status (plan step N12). */
     public AlternativeRoutesService.UnreachableCause getUnreachableCause() {
-        AlternativeRoutesService service = routes.service();
+        var service = routes.service();
         return service != null ? service.lastUnreachableCause() : AlternativeRoutesService.UnreachableCause.NONE;
     }
 
@@ -1068,7 +1086,7 @@ public class ShortestPathPlugin extends Plugin {
      * mode/exclusions). Empty when no route is displayed.
      */
     public List<PathStep> getDisplayPath() {
-        RouteOption route = getDisplayedRoute();
+        var route = getDisplayedRoute();
         return route != null ? route.getPath() : List.of();
     }
 
@@ -1077,7 +1095,7 @@ public class ShortestPathPlugin extends Plugin {
      * those jumps as real sea tracks ({@link SailingSea#seaPath}) instead of dashed lines.
      */
     public Set<Integer> getDisplaySailingEdges() {
-        RouteOption route = getDisplayedRoute();
+        var route = getDisplayedRoute();
         if (route == null) return Set.of();
         return route.sailingJumpDepartures();
     }
@@ -1136,7 +1154,7 @@ public class ShortestPathPlugin extends Plugin {
     public int routeAdjustmentSeconds(RouteOption route) { return preferences.adjustmentSeconds(route); }
 
     boolean keepSailingFirst() {
-        PathfinderConfig pathConfig = pathfinderConfig;
+        PathfinderConfig pathConfig = routing;
         return cachedKeepSailing && pathConfig != null && pathConfig.isOnSailingBoat();
     }
 
@@ -1148,7 +1166,15 @@ public class ShortestPathPlugin extends Plugin {
 
     /** Apply the same recommendation rule to new results and to a change in sidebar preferences. */
     List<RouteOption> sortByEffectiveOrder(List<RouteOption> options) {
-        return preferences.sorted(options, this::routeReachesTarget);
+        var page = preferences.sorted(options, this::routeReachesTarget);
+        if (questTarget()) {
+            page.removeIf(r -> !questRoute(r));
+            // In a quest room, keep a verified local walk ahead of an exit and teleport.
+            // A player's explicit selection still takes precedence.
+            if (nearestDistance(session.lastStart(), getPathTargets()) <= 32)
+                page.sort(Comparator.comparing(r -> !r.isWalkOnly() || r.isViaBank() || r.walkedTiles() > 48));
+        }
+        return page;
     }
 
     // The house location and balloon unlock varbits the panel shows (see PanelVarbits), cached each tick.
@@ -1162,15 +1188,15 @@ public class ShortestPathPlugin extends Plugin {
      * (see {@link PohScanner#isRecognised}), independent of any coordinate math.
      */
     @Subscribe public void onGameObjectSpawned(GameObjectSpawned event) {
-        pohDetection.furnitureSpawned(event.getGameObject().getId());
+        detector.furnitureSpawned(event.getGameObject().getId());
     }
 
     @Subscribe public void onDecorativeObjectSpawned(DecorativeObjectSpawned event) {
-        pohDetection.furnitureSpawned(event.getDecorativeObject().getId());
+        detector.furnitureSpawned(event.getDecorativeObject().getId());
     }
 
     @Subscribe public void onWallObjectSpawned(WallObjectSpawned event) {
-        pohDetection.furnitureSpawned(event.getWallObject().getId());
+        detector.furnitureSpawned(event.getWallObject().getId());
     }
 
     /**
@@ -1179,41 +1205,41 @@ public class ShortestPathPlugin extends Plugin {
      * next route.
      */
     private void applyPohPortalScan(boolean changed) {
-        if (pathfinderConfig == null || pohDetection == null) return;
-        nexus = pohDetection.hasNexus() && isLoggedIn() ? new PohNexus(client) : null;
-        nexusMenuExtras = hostVisit.kind() == Kind.OWN && nexus != null && PohNexus.menuOpen(client) && !PohNexus.differentOpenMenu(client)
+        if (routing == null || detector == null) return;
+        nexus = detector.hasNexus() && isLoggedIn() ? new PohNexus(client) : null;
+        nexusMenuExtras = visit.kind() == Kind.OWN && nexus != null && PohNexus.menuOpen(client) && !PohNexus.differentOpenMenu(client)
             ? PohNexus.visibleEntries(client, InterfaceID.TelenexusTeleport.EXTRAS) : List.of();
-        pathfinderConfig.setPohPortalScan(pohDetection.isConfirmed() ? pohDetection.builtPortals() : null, pohDetection.hasNexus());
+        routing.setPohPortalScan(detector.isConfirmed() ? detector.builtPortals() : null, detector.hasNexus());
         if (changed) refreshTravelNetwork();
     }
 
     private void refreshTravelNetwork() {
-        pathfinderConfig.refresh();
+        routing.refresh();
         routes.recompute();
     }
 
-    public boolean isPohScanned() { return pohDetection != null && pohDetection.isScanned(); }
+    public boolean isPohScanned() { return detector != null && detector.isScanned(); }
 
     /** Called by the panel; the service performs the scan on subsequent client ticks. */
     public void rescanPoh() {
         clientThread.invokeLater(() -> {
             trackHouseVisit();
-            if (pohDetection != null && isLoggedIn()
-                && (hostVisit.kind() == Kind.OWN || hostVisit.kind() == Kind.OUTSIDE)) pohDetection.requestRescan();
+            if (detector != null && isLoggedIn()
+                && (visit.kind() == Kind.OWN || visit.kind() == Kind.OUTSIDE)) detector.requestRescan();
             refreshTravelOptions();
         });
     }
 
     void hostRouting(boolean enabled) {
         clientThread.invokeLater(() -> {
-            hostVisit.enable(enabled && HostedHouse.eligible(client));
+            visit.enable(enabled && HostedHouse.eligible(client));
             trackHouseVisit();
         });
     }
 
     void useCurrentHost(boolean enabled, long generation) {
         clientThread.invokeLater(() -> {
-            if (hostVisit.kind() == Kind.HOST && hostVisit.generation() == generation) hostVisit.useThisHost(enabled);
+            if (visit.kind() == Kind.HOST && visit.generation() == generation) visit.useThisHost(enabled);
         });
     }
 
@@ -1224,43 +1250,43 @@ public class ShortestPathPlugin extends Plugin {
     void scanVisit(Kind choice, long generation) {
         clientThread.invokeLater(() -> {
             trackHouseVisit();
-            if (hostVisit.generation() != generation || hostVisit.kind() == Kind.OUTSIDE) return;
-            hostVisit.choose(choice);
-            if (choice != hostVisit.kind()) return;
-            if (choice == Kind.OWN) pohDetection.requestRescan();
-            else hostVisit.startScan();
+            if (visit.generation() != generation || visit.kind() == Kind.OUTSIDE) return;
+            visit.choose(choice);
+            if (choice != visit.kind()) return;
+            if (choice == Kind.OWN) detector.requestRescan();
+            else visit.startScan();
             refreshTravelOptions();
         });
     }
 
     private void trackHouseVisit() {
         if (!isLoggedIn()) return;
-        hostVisit.eligibility(HostedHouse.eligible(client));
-        hostVisit.currentEligible(HostedHouse.canUseCurrent(client));
+        visit.eligibility(HostedHouse.eligible(client));
+        visit.currentEligible(HostedHouse.canUseCurrent(client));
         var view = client.getTopLevelWorldView();
         boolean house = PlayerOwnedHouse.isHouseScene(view);
-        var previous = hostVisit.kind();
-        hostVisit.locate(house, house && PohNexus.differentOpenMenu(client),
+        var previous = visit.kind();
+        visit.locate(house, house && PohNexus.differentOpenMenu(client),
             house && client.getVarbitValue(VarbitID.POH_BUILDING_MODE) == 1, client.getTickCount());
-        if (hostVisit.kind() == Kind.OWN) pohDetection.observeOwnVisit();
-        if (previous != Kind.HOST && hostVisit.kind() == Kind.HOST) hostVisit.startScan();
-        if (hostVisit.sampleDue(client.getTickCount())) {
+        if (visit.kind() == Kind.OWN) detector.observeOwnVisit();
+        if (previous != Kind.HOST && visit.kind() == Kind.HOST) visit.startScan();
+        if (visit.sampleDue(client.getTickCount())) {
             var scene = new PlayerOwnedHouse.HouseScene(view, () -> true);
-            hostVisit.sample(PohDetectionService.loadedFurniture(scene, pathfinderConfig.getPohPortalNames().keySet()));
+            visit.sample(PohDetectionService.loadedFurniture(scene, routing.getPohPortalNames().keySet()));
         }
-        if (hostVisit.kind() == Kind.HOST && PohNexus.menuOpen(client))
-            hostVisit.menu(PohNexus.openHouseSlots(client), PohNexus.visibleEntries(client, InterfaceID.TelenexusTeleport.TEXT1));
-        if (!hostVisit.consumeChange()) return;
-        boolean inside = hostVisit.kind() == Kind.HOST;
-        boolean enabled = inside ? hostVisit.useThisHost() && hostVisit.currentEligible() : hostVisit.enabled();
-        if (pathfinderConfig != null && pathfinderConfig.setHostedVisit(enabled
-            ? new HostedHouse(true, inside, hostVisit.furniture(), hostVisit.slots(), hostVisit.entrance()) : HostedHouse.OFF)) {
+        if (visit.kind() == Kind.HOST && PohNexus.menuOpen(client))
+            visit.menu(PohNexus.openHouseSlots(client), PohNexus.visibleEntries(client, InterfaceID.TelenexusTeleport.TEXT1));
+        if (!visit.consumeChange()) return;
+        boolean inside = visit.kind() == Kind.HOST;
+        boolean enabled = inside ? visit.useThisHost() && visit.currentEligible() : visit.enabled();
+        if (routing != null && routing.setHostedVisit(enabled
+            ? new HostedHouse(true, inside, visit.furniture(), visit.slots(), visit.entrance()) : HostedHouse.OFF)) {
             refreshTravelNetwork();
         }
         refreshTravelOptions();
     }
 
-    public boolean isPohRescanPending() { return pohDetection != null && pohDetection.isRescanPending(); }
+    public boolean isPohRescanPending() { return detector != null && detector.isRescanPending(); }
 
     List<String> nexusDestinations() {
         PohNexus current = nexus;
@@ -1273,7 +1299,7 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     List<String> houseFurnitureEdits() {
-        List<String> edits = new ArrayList<>();
+        var edits = new ArrayList<String>();
         var saved = hasConfirmedHouse() ? pohDetection().detected() : null;
         if (saved != null) saved.forEachSetting((key, value) -> {
             if (!value.equals(configValue(key, value.getClass()))) edits.add(configItem(key).name());
@@ -1288,29 +1314,29 @@ public class ShortestPathPlugin extends Plugin {
 
     List<String> nexusMenuExtras() { return nexusMenuExtras; }
 
-    boolean hasConfirmedHouse() { return pohDetection != null && pohDetection.isConfirmed(); }
+    boolean hasConfirmedHouse() { return detector != null && detector.isConfirmed(); }
 
-    String houseRescanMessage() { return pohDetection == null ? null : pohDetection.rescanMessage(); }
+    String houseRescanMessage() { return detector == null ? null : detector.rescanMessage(); }
 
     ImmutableListMultimap<String, String> detectedFurnitureGroups() {
-        return pohDetection == null ? ImmutableListMultimap.of() : pohDetection.furnitureGroups();
+        return detector == null ? ImmutableListMultimap.of() : detector.furnitureGroups();
     }
 
     ImmutableListMultimap<String, String> detectedFurnitureGroups(PohScanner.Detected visitFurniture) {
-        return pohDetection == null ? ImmutableListMultimap.of() : pohDetection.furnitureGroups(visitFurniture);
+        return detector == null ? ImmutableListMultimap.of() : detector.furnitureGroups(visitFurniture);
     }
 
     /** The furniture the last house scan recognised, as display names (empty until scanned). */
     public List<String> getDetectedPohFurniture() {
-        return pohDetection == null ? List.of() : pohDetection.detectedNames();
+        return detector == null ? List.of() : detector.detectedNames();
     }
 
-    String balloonWarning() { return panelVarbits.balloonWarning(config, visitedBalloonStation(), balloonStorage.counts()); }
+    String balloonWarning() { return panelVarbits.balloonWarning(config, visitedBalloonStation(), logs.counts()); }
 
     /** The chat-parsed stored log counts, in {@link BalloonLogStorage#TYPE_NAMES} order. */
-    public int[] getBalloonStoredCounts() { return balloonStorage.counts().clone(); }
+    public int[] getBalloonStoredCounts() { return logs.counts().clone(); }
 
-    boolean visitedBalloonStation() { return balloonStorage.visited(); }
+    boolean visitedBalloonStation() { return logs.visited(); }
 
     /** Item images for the panel's Log storage icons. */
 
@@ -1319,7 +1345,7 @@ public class ShortestPathPlugin extends Plugin {
      * Willow logs"), or null when nothing more specific than its status is known.
      */
     public String methodUnavailabilityDetail(TeleportMethod method) {
-        AlternativeRoutesService service = routes.service();
+        var service = routes.service();
         return service == null ? null : service.getAvailabilityDetails().get(method);
     }
 
@@ -1330,14 +1356,14 @@ public class ShortestPathPlugin extends Plugin {
      * Whether the spirit-tree travel menu has been seen this session, so the planted-tree set is
      * known. Until then the panel shows a sync hint and farmable trees are treated conservatively.
      */
-    public boolean isSpiritTreeSynced() { return spiritTrees != null && spiritTrees.isSynced(); }
+    public boolean isSpiritTreeSynced() { return trees != null && trees.isSynced(); }
 
     /**
      * The farmable spirit trees currently detected as planted-and-grown (menu order), or empty when
      * not synced. For the panel's Spirit trees section.
      */
     public List<String> getAvailablePlantedSpiritTrees() {
-        return spiritTrees == null ? List.of() : spiritTrees.planted();
+        return trees == null ? List.of() : trees.planted();
     }
 
     /**
@@ -1354,7 +1380,7 @@ public class ShortestPathPlugin extends Plugin {
 
     /** A config item the side panel binds by key: its name is the control's label, its description the tooltip. */
     ConfigItem configItem(String key) {
-        ConfigItem item = configItems.get(key);
+        var item = configItems.get(key);
         if (item == null) throw new IllegalArgumentException("no config item " + key);
         return item;
     }
@@ -1372,15 +1398,15 @@ public class ShortestPathPlugin extends Plugin {
      * (Slepe's "Bank Chest-wreck" defeated its name matching).
      */
     public Set<Integer> getEngineBankTiles() {
-        if (pathfinderConfig == null) return Set.of();
-        Set<Integer> tiles = pathfinderConfig.getDestinations("bank");
+        if (routing == null) return Set.of();
+        var tiles = routing.getDestinations("bank");
         return tiles == null ? Set.of() : tiles;
     }
 
     List<RouteOption> panelRoutes() { return routes.panelRoutes(); }
 
     public void selectRoute(int index) {
-        List<RouteOption> page = panelRoutes();
+        var page = panelRoutes();
         if (index >= 0 && index < page.size()) selectRoute(page.get(index), getPathTargets());
     }
 
@@ -1436,7 +1462,7 @@ public class ShortestPathPlugin extends Plugin {
      * start. Client thread.
      */
     int altStart() {
-        Player localPlayer = client.getLocalPlayer();
+        var localPlayer = client.getLocalPlayer();
         if (localPlayer != null) return routingLocation(localPlayer);
         return destination.start();
     }
@@ -1471,7 +1497,7 @@ public class ShortestPathPlugin extends Plugin {
         // Item names come from the item definitions, which are client-thread-only: build the
         // whole body there; the panel work then happens on the EDT.
         clientThread.invokeLater(() -> {
-            String context = new IssueReport(this).body();
+            var context = new IssueReport(this).body();
             SwingUtilities.invokeLater(() -> {
                 if (altPanel != null) altPanel.showReportContext(context);
                 LinkBrowser.browse(BuildInfo.GITHUB_NEW_ISSUE);
@@ -1501,13 +1527,13 @@ public class ShortestPathPlugin extends Plugin {
     /** The original starting tile while on the outbound leg, or UNDEFINED for a one-way generation. */
     int roundTripReturnTile() { return destination.returnTile(); }
 
-    PohDetectionService pohDetection() { return pohDetection; }
+    PohDetectionService pohDetection() { return detector; }
 
-    boolean spiritTreesParsedLive() { return spiritTrees != null && spiritTrees.isParsedLive(); }
+    boolean spiritTreesParsedLive() { return trees != null && trees.isParsedLive(); }
 
     AlternativeRoutesService altRoutesService() { return routes.service(); }
 
-    RouteDirectionsOverlay routeDirectionsOverlay() { return routeDirectionsOverlay; }
+    RouteDirectionsOverlay routeDirectionsOverlay() { return hud; }
 
     Gson gson() { return gson; }
 
@@ -1522,7 +1548,7 @@ public class ShortestPathPlugin extends Plugin {
 
     public AlternativeRoutesMode getRoutesMode() { return routes.mode(); }
 
-    AlternativeRoutesService createRouteGenerator() { return new AlternativeRoutesService(clientThread, pathfinderConfig.copyForPlanning()); }
+    AlternativeRoutesService createRouteGenerator() { return new AlternativeRoutesService(clientThread, routing.copyForPlanning()); }
 
     boolean isGearPlanningOpen() { return routes.mode().showsPlanningRoutes(); }
     void setGearPlanningOpen(boolean open) { routes.setGearPlanningOpen(open); }
@@ -1532,16 +1558,16 @@ public class ShortestPathPlugin extends Plugin {
 
     AlternativeRoutesMode getBankRoutesMode() { return routes.bankMode(); }
 
-    boolean needsBankSync() { return bankSnapshots != null && bankSnapshots.needsSync(); }
+    boolean needsBankSync() { return snapshots != null && snapshots.needsSync(); }
 
     /** Whether this character has a complete live or saved bank. */
-    public boolean isBankContentsKnown() { return bankSnapshots != null && bankSnapshots.isKnown(); }
+    public boolean isBankContentsKnown() { return snapshots != null && snapshots.isKnown(); }
 
     /**
      * Whether the known bank contents were restored from a previous session's saved snapshot rather
      * than seen live — the panel labels the source, since a restored snapshot can be stale.
      */
-    public boolean isBankRestored() { return bankSnapshots != null && bankSnapshots.isRestored(); }
+    public boolean isBankRestored() { return snapshots != null && snapshots.isRestored(); }
 
     public void setRoutesMode(AlternativeRoutesMode mode) { routes.setMode(mode); }
 

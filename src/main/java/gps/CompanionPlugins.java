@@ -1,6 +1,6 @@
 package gps;
 
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import net.runelite.client.config.*;
 import net.runelite.client.plugins.*;
 
@@ -23,27 +23,24 @@ import net.runelite.client.plugins.*;
     private final Plugin self;
     private final Runnable onChanged;
 
-    private volatile boolean shortestPathConflict;
-    private volatile boolean questHelperPathingOff;
-
     /** Whether the original Shortest Path plugin is also enabled. */
-    boolean isShortestPathConflict() { return shortestPathConflict; }
-
+    @Getter private volatile boolean shortestPathConflict;
     /** Whether Quest Helper runs WITHOUT its "Use Shortest Path plugin" option. */
-    boolean isQuestHelperPathingOff() { return questHelperPathingOff; }
+    @Getter private volatile boolean questHelperPathingOff;
+    @Getter private volatile boolean questPathing;
 
     /** Re-reads both verdicts (plugin start, a plugin toggled, the Quest Helper option changed). */
     void refresh() {
-        boolean conflict = false;
-        boolean off = false;
+        boolean conflict = false, helper = false;
         for (var other : pluginManager.getPlugins()) {
             if (other == self) continue;
             PluginDescriptor descriptor = other.getClass().getAnnotation(PluginDescriptor.class);
             if (descriptor == null || !pluginManager.isPluginEnabled(other)) continue;
             if (SHORTEST_PATH.equals(descriptor.name())) conflict = true;
-            else if (QUEST_HELPER.equals(descriptor.name()))
-                off = !Boolean.parseBoolean(configManager.getConfiguration("questhelper", "useShortestPath"));
+            if (QUEST_HELPER.equals(descriptor.name())) helper = true;
         }
+        questPathing = helper && Boolean.parseBoolean(configManager.getConfiguration("questhelper", "useShortestPath"));
+        boolean off = helper && !questPathing;
         boolean changed = conflict != shortestPathConflict || off != questHelperPathingOff;
         shortestPathConflict = conflict;
         questHelperPathingOff = off;
