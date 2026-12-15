@@ -51,14 +51,18 @@ import net.runelite.client.events.*;
                 boolean helper = data.size() == 2 && NAMESPACE_LEGACY.equals(event.getNamespace())
                     && data.get(KEY_START) instanceof WorldPoint && data.get(KEY_TARGET) instanceof WorldPoint
                     && plugin.questPathing();
-                plugin.setTargetSource(helper ? CompanionPlugins.QUEST_HELPER : request.source, request.targets);
+                String source = helper ? CompanionPlugins.QUEST_HELPER : request.source;
+                var targets = request.targets;
+                if (CompanionPlugins.QUEST_HELPER.equals(source) && targets.size() == 1)
+                    targets = Set.of(QuestNavigation.template(plugin.getClient(), targets.iterator().next()));
+                plugin.setTargetSource(source, targets);
                 plugin.armJourney();
                 // A new destination replaces a bank trip like any other change.
                 plugin.forgetBankTrip();
                 // An NPC's or object's own tile expands like a map pin; a transport origin among
                 // the expansion is the interactable side (see Destinations.externalTargets).
                 var config = plugin.getPathfinderConfig();
-                ends = Destinations.externalTargets(request.targets, config != null ? config.getMap() : null,
+                ends = Destinations.externalTargets(targets, config != null ? config.getMap() : null,
                     config != null ? config::isTransportOrigin : null);
             }
             plugin.setDestination(start, ends, useOld);

@@ -26,7 +26,7 @@ final class RouteObjectHighlight {
             outline = null;
             return;
         }
-        if (BankSnapshotService.isOpen(client)) return;
+        if (BankSnapshotService.isOpen(client) || QuestInteraction.FOLLOW.equals(plugin.questHint())) return;
         int reached = plugin.displayedRouteProgress();
         if (route != current || view != world || plane != world.getPlane() || progress != reached || tick != client.getTickCount()) {
             route = current;

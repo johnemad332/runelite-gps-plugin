@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import gps.pathfinder.PathStep;
 import gps.pathfinder.PathfinderConfig;
 import gps.pathfinder.TestPathfinderConfig;
+import gps.transport.Transport;
+import gps.transport.TransportType;
 import java.awt.Point;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -13,15 +15,24 @@ import java.util.Map;
 import java.util.Set;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
+import net.runelite.api.GameObject;
 import net.runelite.api.GameState;
+import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.MenuAction;
+import net.runelite.api.MenuEntry;
+import net.runelite.api.NPC;
+import net.runelite.api.ObjectComposition;
 import net.runelite.api.Player;
 import net.runelite.api.QuestState;
+import net.runelite.api.Scene;
+import net.runelite.api.Tile;
 import net.runelite.api.WorldType;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarbitID;
@@ -301,7 +312,7 @@ public class CutsceneGuidanceTest
 	private RouteOption trip(int from, int end, boolean reached, boolean bank)
 	{
 		var moves = List.of(new PathStep(from, false, 0), new PathStep(end, bank, 2, !bank, null, 0, 2));
-		var method = new TeleportMethod(gps.transport.TransportType.TELEPORTATION_ITEM, "Camulet", end);
+		var method = new TeleportMethod(TransportType.TELEPORTATION_ITEM, "Camulet", end);
 		var route = new RouteOption(moves, bank ? List.of(method) : List.of(), bank ? List.of(1) : List.of(),
 			bank ? List.of(1) : List.of(), bank ? 2 : 8, bank ? 2 : 8, reached, bank ? Set.of(method) : Set.of(), List.of(0), 0);
 		route.markUsableNow();
@@ -627,5 +638,533 @@ public class CutsceneGuidanceTest
 		tick(START, false);
 		settle(partial);
 		assertSame(partial, plugin.getDisplayedRoute());
+	}
+
+	// Quest Helper sends a point. The fixture supplies actions through a mock scene object.
+	private static final int EAST = packWorldPoint(3201, 3200, 0);
+	private static final int ABOVE = packWorldPoint(3200, 3200, 1);
+	private static final int OFFICE = packWorldPoint(3211, 3200, 1);
+
+	private ObjectComposition sceneObject(String name, String... actions)
+	{
+		return sceneObject(1, 0, 0, name, actions);
+	}
+
+	private ObjectComposition sceneObject(int x, int y, int plane, String name, String... actions)
+	{
+		var scene = mock(Scene.class);
+		var tiles = new Tile[4][12][12];
+		var object = mock(GameObject.class);
+		var definition = mock(ObjectComposition.class);
+		when(view.getScene()).thenReturn(scene);
+		when(view.getSizeX()).thenReturn(12);
+		when(view.getSizeY()).thenReturn(12);
+		when(scene.getTiles()).thenReturn(tiles);
+		var tile = mock(Tile.class);
+		tiles[plane][x][y] = tile;
+		when(tile.getGameObjects()).thenReturn(new GameObject[]{object});
+		when(object.getId()).thenReturn(12965);
+		when(client.getObjectDefinition(12965)).thenReturn(definition);
+		when(definition.getId()).thenReturn(12965);
+		when(definition.getName()).thenReturn(name);
+		when(definition.getActions()).thenReturn(actions);
+		return definition;
+	}
+
+	private void atObject(int target)
+	{
+		path(target);
+		tick(START, false);
+		settle(trip(START, target, true, false));
+		tick(START, false);
+	}
+
+	private RouteOption connector(String action, int landing, int goal)
+	{
+		var row = new Transport.TransportBuilder().type(TransportType.TRANSPORT)
+			.origin(START).destination(landing).duration(2).objectInfo(action + " 12965").build();
+		var path = List.of(new PathStep(START, false, 0), new PathStep(landing, false, 4, false, row, 0, 4),
+			new PathStep(goal, false, 15, true, null, 0, 11));
+		var route = new RouteOption(path, List.of(), List.of(), List.of(), 15, 15, true, Set.of(), List.of(), 11);
+		route.markUsableNow();
+		return route;
+	}
+
+	@Test
+	public void directPortalIsAnInstructionAndNeverAnArrival()
+	{
+		sceneObject("Portal", "Enter");
+		atObject(EAST);
+		assertEquals("Enter portal", plugin.questHint());
+		assertFalse(hud.isArrivalShowing());
+		assertTrue(visible());
+		assertTrue(plugin.hasPathTargets());
+	}
+
+	@Test
+	public void middleLadderNeverGuessesWhichWayTheQuestWants()
+	{
+		sceneObject("Ladder", "Climb-up", "Climb-down");
+		atObject(EAST);
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+		assertFalse(hud.isArrivalShowing());
+		tick(ABOVE, false);
+		assertFalse(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void verifiedIntermediateLadderRetainsTheGoalAndReplansFromActualLanding()
+	{
+		sceneObject("Ladder", "Climb-up", "Climb-down");
+		path(OFFICE);
+		tick(START, false);
+		var stairs = connector("Climb-up Ladder", ABOVE, OFFICE);
+		settle(stairs);
+		tick(START, false);
+		assertEquals("Climb up ladder", plugin.questHint());
+		assertEquals(Set.of(OFFICE), plugin.getPathTargets());
+		int count = starts.size();
+		tick(START, false);
+		assertEquals(count, starts.size());
+		int actual = dxdy(ABOVE, 1, 0);
+		tick(actual, false);
+		assertEquals(count + 1, starts.size());
+		assertEquals(Integer.valueOf(actual), starts.get(count));
+		assertEquals(Set.of(OFFICE), plugin.getPathTargets());
+		assertNull(plugin.getDisplayedRoute());
+		assertNull(plugin.questHint());
+		assertFalse(hud.isArrivalShowing());
+		var walk = trip(actual, OFFICE, true, false);
+		settle(walk);
+		assertSame(walk, plugin.getDisplayedRoute());
+		tick(OFFICE, false);
+		assertTrue(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aChangedObjectCannotTellThePlayerToClimbTheWrongWay()
+	{
+		var base = sceneObject("Ladder", "Climb-up");
+		var changed = mock(ObjectComposition.class);
+		when(changed.getName()).thenReturn("Ladder");
+		when(changed.getActions()).thenReturn(new String[]{"Climb-down"});
+		when(base.getImpostorIds()).thenReturn(new int[]{132});
+		when(base.getImpostor()).thenReturn(changed);
+		path(OFFICE);
+		tick(START, false);
+		settle(connector("Climb-up Ladder", ABOVE, OFFICE));
+		tick(START, false);
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+	}
+
+	@Test
+	public void unmappedObjectCannotHijackANearbyNpcOrManualPin()
+	{
+		sceneObject("Portal", "Enter");
+		atObject(dxdy(EAST, 1, 0));
+		assertNull(plugin.questHint());
+		tick(dxdy(EAST, 1, 0), false);
+		assertTrue(hud.isArrivalShowing());
+		plugin.setDestination(EAST, "map pin");
+		tick(START, false);
+		settle(trip(START, EAST, true, false));
+		tick(EAST, false);
+		assertNull(plugin.questHint());
+		assertTrue(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aFloorChangeWithoutAPathRetriesOnceAndRejectsTheLatePage()
+	{
+		path(OFFICE);
+		tick(START, false);
+		var old = searches.get(searches.size() - 1);
+		int count = starts.size();
+		tick(ABOVE, false);
+		tick(ABOVE, false);
+		assertEquals(count + 1, starts.size());
+		old.onUpdate(List.of(trip(START, OFFICE, true, true)), List.of(), Map.of(), true);
+		assertNull(plugin.getDisplayedRoute());
+		settle(trip(ABOVE, OFFICE, true, false));
+		assertTrue(plugin.getDisplayedRoute().isWalkOnly());
+	}
+
+	@Test
+	public void cutsceneDropsAnOldInteractionAndUsesTheNewestTarget()
+	{
+		sceneObject("Trapdoor", "Open");
+		atObject(EAST);
+		assertEquals("Open trapdoor", plugin.questHint());
+		tick(START, true);
+		assertNull(plugin.questHint());
+		path(OFFICE);
+		tick(ABOVE, true);
+		int count = starts.size();
+		tick(ABOVE, false);
+		assertEquals(count + 1, starts.size());
+		assertEquals(Set.of(OFFICE), plugin.getPathTargets());
+		assertNull(plugin.questHint());
+	}
+
+	@Test
+	public void realMillRouteGivesDifferentDirectionsAtTheSameMiddleLadder() throws Exception
+	{
+		var live = loadMap();
+		int mill = packWorldPoint(3164, 3306, 1);
+		int hopper = packWorldPoint(3166, 3307, 2);
+		int bin = packWorldPoint(3166, 3306, 0);
+		sceneObject(0, 1, 1, "Ladder", "Climb-up", "Climb-down");
+		tick(mill, false);
+		path(hopper);
+		tick(mill, false);
+		var generator = new AlternativeRoutesService(plugin.getClientThread(), live.copyForPlanning());
+		try
+		{
+			for (int target : new int[]{hopper, bin})
+			{
+				path(target);
+				tick(mill, false);
+				var options = TestRoutePages.load(generator, mill, plugin.getPathTargets(), Set.of(),
+					AlternativeRoutesMode.OWNED_INVENTORY, 5, false, 2, null);
+				settle(options.toArray(new RouteOption[0]));
+				assertNotNull(plugin.getDisplayedRoute());
+				assertTrue(plugin.getDisplayedRoute().isReached());
+				tick(mill, false);
+				assertEquals(target == hopper ? "Climb up ladder" : "Climb down ladder", plugin.questHint());
+				assertFalse(hud.isArrivalShowing());
+			}
+		}
+		finally
+		{
+			generator.shutdown();
+		}
+	}
+
+	@Test
+	public void aSelectedPortalPreservesTheQuestAfterAnUnexpectedLandingOnTheSameFloor()
+	{
+		sceneObject("Portal", "Enter");
+		path(NEXT);
+		tick(START, false);
+		var portal = connector("Enter Portal", LANDING, NEXT);
+		var walk = trip(START, NEXT, true, false);
+		settle(walk, portal);
+		assertSame(walk, plugin.getDisplayedRoute());
+		plugin.selectRoute(portal, Set.of(NEXT));
+		tick(START, false);
+		assertEquals("Enter portal", plugin.questHint());
+		assertSame(portal, plugin.getDisplayedRoute());
+		int count = starts.size();
+		int exit = dxdy(LANDING, 3, 0);
+		tick(exit, false);
+		assertEquals(Integer.valueOf(exit), starts.get(count));
+		assertEquals(Set.of(NEXT), plugin.getPathTargets());
+		assertNull(plugin.getDisplayedRoute());
+		var remaining = trip(exit, NEXT, true, false);
+		settle(remaining);
+		assertSame(remaining, plugin.getDisplayedRoute());
+	}
+
+	@Test
+	public void arrivalWaitsForTheActionEvenWithAFiveTileFinishRadius() throws Exception
+	{
+		loadMap();
+		sceneObject(4, 0, 0, "Gate", "Open");
+		int gate = dxdy(START, 4, 0);
+		atObject(gate);
+		assertNull(plugin.questHint());
+		assertTrue(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void trapsWithSeveralInteractionsAndObjectsChangingInPlace()
+	{
+		var def = sceneObject("Trapdoor", "Open", "Search");
+		atObject(EAST);
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+		when(def.getActions()).thenReturn(new String[]{"Climb-down"});
+		tick(START, false);
+		assertEquals("Climb down trapdoor", plugin.questHint());
+		when(def.getActions()).thenReturn(new String[]{"Close"});
+		tick(START, false);
+		assertNull(plugin.questHint());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void noInstructionIsTakenFromAReplacedTargetOrFromANonTravelObject()
+	{
+		var def = sceneObject("Portal", "Enter");
+		atObject(EAST);
+		assertEquals("Enter portal", plugin.questHint());
+		clear();
+		assertNull(plugin.questHint());
+		when(def.getName()).thenReturn("Chest");
+		when(def.getActions()).thenReturn(new String[]{"Open"});
+		atObject(EAST);
+		assertNull(plugin.questHint());
+	}
+
+	private void inMillInstance(boolean duplicate)
+	{
+		int chunk = (400 << 14) | (400 << 3);
+		when(view.isInstance()).thenReturn(true);
+		when(view.getInstanceTemplateChunks()).thenReturn(new int[][][]{{{chunk}, {duplicate ? chunk : -1}}});
+		when(view.getSizeX()).thenReturn(16);
+		when(view.getSizeY()).thenReturn(8);
+	}
+
+	@Test
+	public void instancedObjectiveUsesTheTemplateAndNeverTargetsADifferentCopy()
+	{
+		sceneObject("Staircase", "Climb-up");
+		inMillInstance(false);
+		int local = packWorldPoint(9400, 10400, 0);
+		tick(local, false);
+		path(dxdy(local, 1, 0));
+		tick(local, false);
+		assertEquals(Set.of(EAST), plugin.getPathTargets());
+		assertEquals("Climb up staircase", plugin.questHint());
+		inMillInstance(true);
+		tick(local, false);
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void enteringAnInstanceWithTheSameTemplateTileRefreshesTheRemainingJourney()
+	{
+		sceneObject("Entrance", "Enter");
+		path(NEXT);
+		tick(START, false);
+		settle(connector("Enter Entrance", LANDING, NEXT));
+		tick(START, false);
+		assertEquals("Enter entrance", plugin.questHint());
+		int count = starts.size();
+		inMillInstance(false);
+		tick(packWorldPoint(9400, 10400, 0), false);
+		assertEquals(Integer.valueOf(START), starts.get(count));
+		assertEquals(Set.of(NEXT), plugin.getPathTargets());
+		assertNull(plugin.getDisplayedRoute());
+	}
+
+	private void clickObject(int id, String verb)
+	{
+		clickObject(id, verb, 1);
+	}
+
+	private void clickObject(int id, String verb, int x)
+	{
+		var entry = mock(MenuEntry.class);
+		when(entry.getType()).thenReturn(MenuAction.GAME_OBJECT_FIRST_OPTION);
+		when(entry.getIdentifier()).thenReturn(id);
+		when(entry.getOption()).thenReturn(verb);
+		when(entry.getTarget()).thenReturn("Gate");
+		when(entry.getParam0()).thenReturn(x);
+		when(entry.getParam1()).thenReturn(0);
+		when(entry.getWorldViewId()).thenReturn(WorldView.TOPLEVEL);
+		var event = new MenuOptionClicked(entry);
+		plugin.onMenuOptionClicked(event);
+		assertFalse(event.isConsumed());
+	}
+
+	@Test
+	public void aGateClickNeedsAnObservedChangeAndNeverReportsArrival()
+	{
+		var gate = sceneObject("Gate", "Open");
+		atObject(EAST);
+		clickObject(12965, "Open");
+		tick(START, false);
+		assertEquals("Open gate", plugin.questHint());
+		when(gate.getActions()).thenReturn(new String[]{"Close"});
+		tick(START, false);
+		assertFalse(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void unrelatedClickAndExpiredClickCannotCompleteAGate()
+	{
+		var gate = sceneObject("Gate", "Open");
+		atObject(EAST);
+		clickObject(1234, "Open");
+		when(gate.getActions()).thenReturn(new String[]{"Close"});
+		tick(START, false);
+		assertTrue(plugin.hasPathTargets());
+		when(gate.getActions()).thenReturn(new String[]{"Open"});
+		tick(START, false);
+		clickObject(12965, "Open");
+		for (int n = 0; n < 16; n++) tick(START, false);
+		when(gate.getActions()).thenReturn(new String[]{"Close"});
+		tick(START, false);
+		assertTrue(plugin.hasPathTargets());
+	}
+
+	@Test
+	public void shortPassageNeedsObservedMovementAcrossTheClickedTile()
+	{
+		sceneObject("Gap", "Squeeze-through");
+		atObject(EAST);
+		assertEquals("Squeeze through gap", plugin.questHint());
+		clickObject(12965, "Squeeze-through");
+		tick(START, false);
+		assertTrue(plugin.hasPathTargets());
+		tick(dxdy(EAST, 1, 0), false);
+		assertFalse(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void jumpingAwayWithoutUsingThePortalDoesNotFinishTheQuestStep()
+	{
+		sceneObject("Portal", "Enter");
+		atObject(EAST);
+		int count = starts.size();
+		clickObject(1244, "Enter");
+		tick(LANDING, false);
+		assertTrue(plugin.hasPathTargets());
+		assertEquals(Integer.valueOf(LANDING), starts.get(count));
+		assertEquals(Set.of(EAST), plugin.getPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aConfirmedPortalCrossingRetiresOnlyTheRequestForThePortalItself()
+	{
+		sceneObject("Portal", "Enter");
+		atObject(EAST);
+		clickObject(12965, "Enter");
+		assertTrue(plugin.hasPathTargets());
+		tick(LANDING, false);
+		assertFalse(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void openingATrapdoorMayRevealAnotherAction()
+	{
+		var door = sceneObject("Trapdoor", "Open");
+		atObject(EAST);
+		clickObject(12965, "Open");
+		when(door.getActions()).thenReturn(new String[]{"Close", "Climb-down"});
+		tick(START, false);
+		assertTrue(plugin.hasPathTargets());
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+		when(door.getActions()).thenReturn(new String[]{"Climb-down"});
+		tick(START, false);
+		assertEquals("Climb down trapdoor", plugin.questHint());
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	public void anNpcSharingTheTileWithAPortalIsAmbiguous()
+	{
+		sceneObject("Portal", "Enter");
+		var npc = mock(NPC.class);
+		when(npc.getLocalLocation()).thenReturn(new LocalPoint(192, 64, WorldView.TOPLEVEL));
+		IndexedObjectSet<NPC> actors = mock(IndexedObjectSet.class);
+		when(actors.iterator()).thenAnswer(call -> List.of(npc).iterator());
+		doReturn(actors).when(view).npcs();
+		atObject(EAST);
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+		tick(ABOVE, false);
+		assertTrue(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aMissingSceneDuringAConfirmedApproachIsNotArrival() throws Exception
+	{
+		loadMap();
+		sceneObject("Gate", "Open");
+		atObject(EAST);
+		assertEquals("Open gate", plugin.questHint());
+		clickObject(12965, "Open");
+		when(view.getScene()).thenReturn(null);
+		tick(START, false);
+		assertFalse(hud.isArrivalShowing());
+		assertTrue(plugin.hasPathTargets());
+		sceneObject("Gate", "Open");
+		tick(START, false);
+		assertEquals("Open gate", plugin.questHint());
+	}
+
+	@Test
+	public void aRepeatedQuestMessageDuringTheCrossingPreservesTheClick()
+	{
+		sceneObject("Portal", "Enter");
+		atObject(EAST);
+		clickObject(12965, "Enter");
+		path(EAST);
+		tick(LANDING, false);
+		assertFalse(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aPortalClickedWhileApproachingStillNeedsAnObservedLanding()
+	{
+		sceneObject(3, 0, 0, "Portal", "Enter");
+		int portal = dxdy(START, 3, 0);
+		atObject(portal);
+		assertNull(plugin.questHint());
+		clickObject(12965, "Enter", 3);
+		sceneObject("Portal", "Enter");
+		tick(dxdy(START, 2, 0), false);
+		assertEquals("Enter portal", plugin.questHint());
+		tick(LANDING, false);
+		assertFalse(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aDifferentFloorAloneDoesNotProveAnUnclickedPortalWasUsed()
+	{
+		sceneObject("Portal", "Enter");
+		atObject(EAST);
+		tick(OFFICE, false);
+		assertEquals(Set.of(EAST), plugin.getPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void aSecondInteractionAtTheStairLandingBlocksPrematureArrival()
+	{
+		sceneObject("Ladder", "Climb-up");
+		int gate = dxdy(ABOVE, 1, 0);
+		path(gate);
+		tick(START, false);
+		settle(connector("Climb-up Ladder", ABOVE, gate));
+		tick(START, false);
+		assertEquals("Climb up ladder", plugin.questHint());
+		sceneObject(1, 0, 1, "Gate", "Open");
+		tick(ABOVE, false);
+		assertEquals("Open gate", plugin.questHint());
+		assertTrue(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
+	}
+
+	@Test
+	public void anUnchangedGateWithBothMenuOptionsIsNotConfirmedOpen()
+	{
+		sceneObject("Gate", "Open", "Close");
+		atObject(EAST);
+		clickObject(12965, "Open");
+		tick(START, false);
+		assertTrue(plugin.hasPathTargets());
+		assertEquals("Follow Quest Helper here", plugin.questHint());
+	}
+
+	@Test
+	public void walkingPastALadderOnTheSameFloorDoesNotCompleteIt()
+	{
+		sceneObject("Ladder", "Climb-up");
+		atObject(EAST);
+		clickObject(12965, "Climb-up");
+		tick(dxdy(EAST, 1, 0), false);
+		assertTrue(plugin.hasPathTargets());
+		assertFalse(hud.isArrivalShowing());
 	}
 }

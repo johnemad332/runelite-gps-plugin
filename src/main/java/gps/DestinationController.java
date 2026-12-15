@@ -8,6 +8,7 @@ import static gps.WorldPointUtil.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.*;
+import net.runelite.api.events.MenuOptionClicked;
 
 /**
  * The GPS destination (plan step L36, out of the plugin class): the single source of truth for
@@ -51,15 +52,17 @@ import net.runelite.api.*;
 
     boolean hasTargets() { return !targets.isEmpty(); }
 
-    /** Attributes the destination for the GPS header: the sender's source, "map pin", or null. */
-    private int goal = UNDEFINED;
+    private volatile QuestNavigation navigation;
 
     void setSource(String source) { setSource(source, Set.of()); }
 
     void setSource(String source, Set<Integer> tiles) {
         if (quest() != CompanionPlugins.QUEST_HELPER.equals(source) && hasTargets()) session.begin(UNDEFINED, Set.of());
-        goal = tiles.size() == 1 ? tiles.iterator().next() : UNDEFINED;
         this.source = source;
+        // Quest Helper may repeat its request while an interaction is in progress.
+        int goal = tiles.size() == 1 ? tiles.iterator().next() : UNDEFINED;
+        if (!quest()) navigation = null;
+        else if (navigation == null || goal == UNDEFINED || goal != navigation.goal) navigation = new QuestNavigation(goal);
         placeName = null;
         waypoint = null;
     }
@@ -338,9 +341,22 @@ import net.runelite.api.*;
 
     boolean quest() { return CompanionPlugins.QUEST_HELPER.equals(source); }
 
+    String interactionHint() {
+        var current = navigation;
+        return current == null ? null : current.hint();
+    }
+
+    void observeInteraction(MenuOptionClicked event) {
+        if (navigation != null && !plugin.isInCutscene()) navigation.observe(plugin.getClient(), event);
+    }
+
+    boolean waitingForInteraction() {
+        return waypoint != null || navigation != null && navigation.waiting();
+    }
+
     void guide(int here) {
-        if (!quest() || here == UNDEFINED || !hasTargets()) return;
-        var step = QuestStep.next(plugin.getClient(), here, goal);
+        if (navigation == null || here == UNDEFINED || !hasTargets()) return;
+        var step = QuestStep.next(plugin.getClient(), here, navigation.goal);
         if (step == QuestStep.DONE) {
             clear();
             return;
@@ -348,6 +364,25 @@ import net.runelite.api.*;
         if (step != waypoint) {
             waypoint = step;
             targets = step == null ? requestedTargets : walkable(step.tile);
+            navigation = new QuestNavigation(navigation.goal);
+        }
+        if (step == null) {
+            String before = navigation.hint();
+            var change = navigation.update(plugin, here);
+            if (change == QuestNavigation.Change.FINISHED) {
+                clear();
+                return;
+            }
+            if (change == QuestNavigation.Change.CROSSED) {
+                // The cutscene resume path already schedules its own search.
+                if (!plugin.isInCutscene()) {
+                    session.pausedProgress(plugin.displayedRouteProgress());
+                    offRoute.reset(here);
+                    recalculateFrom(here);
+                }
+                return;
+            }
+            if (!Objects.equals(before, navigation.hint())) routes.refreshPanel();
         }
         // A stalled search has no path for the usual off-route detector to measure.
         if (!plugin.isInCutscene() && targets.equals(session.lastTargets()) && !session.inFlight()

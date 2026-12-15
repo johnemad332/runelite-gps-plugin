@@ -528,6 +528,7 @@ public class ShortestPathPlugin extends Plugin {
     }
 
     @Subscribe public void onMenuOptionClicked(MenuOptionClicked event) {
+        destination.observeInteraction(event);
         var target = event.getMenuTarget();
         if (event.getParam1() >>> 16 == InterfaceID.CHATMENU && event.getWidget() != null)
             target = event.getWidget().getText();
@@ -631,7 +632,7 @@ public class ShortestPathPlugin extends Plugin {
         // The journey clock starts on the first move or animation after arming (JourneyTracker).
         journey.tick(currentLocation, localPlayer.getAnimation() != -1, System.currentTimeMillis());
         if (destination.isRoundTrip()) return destination.startReturnIfAtStop(currentLocation, getDisplayedRoute());
-        if (destination.waypoint() != null || !hasArrived(currentLocation)) return false;
+        if (destination.waitingForInteraction() || !hasArrived(currentLocation)) return false;
         if (!destination.packingList().isEmpty()) return true; // Resume when the player finishes at the bank.
         long elapsed = journey.elapsedMillis(System.currentTimeMillis());
         if (hud != null) hud.markArrived(getDestinationLine(), elapsed);
@@ -919,7 +920,9 @@ public class ShortestPathPlugin extends Plugin {
         if (!questTarget() || !hasPathTargets() || inCutscene) return null;
         var step = destination.waypoint();
         if (step != null && distanceBetween(position, step.tile) <= 1) return step.action;
-        return !isFindingRoute() && getDisplayedRoute() == null ? "Follow Quest Helper here" : null;
+        String hint = destination.interactionHint();
+        if (hint != null) return hint;
+        return !isFindingRoute() && getDisplayedRoute() == null ? QuestInteraction.FOLLOW : null;
     }
 
     private void cacheConfigValues() {
